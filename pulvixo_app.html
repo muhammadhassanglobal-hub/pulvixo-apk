@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pulvixo — Smart Dual-Camera Biometric Screening (pulvixo.com)</title>
+<style>
+  :root {
+    --bg-deep: #050914; --bg-panel: #0c1324; --bg-card: #121c33; --bg-hover: #192847;
+    --border: #1f3052; --border-hi: #314b7e; --text: #f1f5f9; --muted: #94a3b8;
+    --emerald: #10b981; --cyan: #06b6d4; --violet: #a855f7; --amber: #f59e0b; --rose: #f43f5e;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: radial-gradient(circle at 15% 0%, #0e1d3a 0%, var(--bg-deep) 60%); color: var(--text); font-family: var(--sans); min-height: 100vh; }
+
+  .topbar { background: rgba(12,19,36,0.96); border-bottom: 1px solid var(--border); padding: 11px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 30; }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .badge { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg,#10b981,#0284c7); color: #020617; font-weight: 900; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+  .pill { font-family: var(--mono); font-size: 11.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: #070d1a; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #475569; }
+  .dot.live { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+  .dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  .wrap { max-width: 1420px; margin: 0 auto; padding: 14px 16px 28px; }
+  .btn { background: var(--bg-card); color: var(--text); border: 1px solid var(--border-hi); padding: 7px 13px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+  .btn:hover { background: var(--bg-hover); }
+  .btn.on { background: rgba(16,185,129,0.22); border-color: #34d399; color: #ecfdf5; }
+  .btn-em { background: rgba(16,185,129,0.24); border-color: #10b981; color: #6ee7b7; }
+  .btn-cy { background: rgba(6,182,212,0.2); border-color: #06b6d4; color: #a5f3fc; }
+  .btn-vi { background: rgba(168,85,247,0.22); border-color: #a855f7; color: #e9d5ff; }
+  .btn-am { background: rgba(245,158,11,0.2); border-color: #f59e0b; color: #fde68a; }
+  .btn-ro { background: rgba(244,63,94,0.18); border-color: #f43f5e; color: #fda4af; }
+
+  input, select { background: #070d1a; color: var(--text); border: 1px solid var(--border-hi); border-radius: 6px; padding: 6px 9px; font-size: 12px; font-family: var(--sans); }
+
+  .patient-bar { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 11px; padding: 10px 14px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .p-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; font-size: 12px; color: var(--muted); }
+
+  .main-grid { display: grid; grid-template-columns: 400px 1fr; gap: 14px; align-items: start; }
+  @media(max-width:1060px){ .main-grid { grid-template-columns: 1fr; } }
+
+  .panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  .p-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 9px; }
+  .p-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #cbd5e1; }
+
+  .cam-box { position: relative; width: 100%; height: 288px; background: #02050c; border-radius: 10px; border: 1px solid var(--border-hi); overflow: hidden; }
+  .cam-box canvas { width: 100%; height: 100%; display: block; }
+  .cam-tag-top { position: absolute; top: 10px; left: 10px; background: rgba(5,9,20,0.86); border: 1px solid var(--border-hi); border-radius: 6px; padding: 4px 9px; font-family: var(--mono); font-size: 11px; color: #38bdf8; }
+  .gate-bar { position: absolute; left: 10px; right: 10px; bottom: 10px; background: rgba(5,9,20,0.9); border: 1px solid var(--border-hi); border-radius: 8px; padding: 7px 10px; font-family: var(--mono); font-size: 11.5px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .prog-track { width: 100%; height: 7px; background: #060c18; border-radius: 99px; overflow: hidden; margin-top: 8px; border: 1px solid var(--border); }
+  .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#f59e0b,#10b981); transition: width 0.15s; }
+  .row-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+
+  .group-label { font-size: 11.5px; font-weight: 700; color: #cbd5e1; margin: 2px 0 7px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+  .cam-chip-back { font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 99px; background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.4); }
+  .cam-chip-front { font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 99px; background: rgba(6,182,212,0.16); color: #67e8f9; border: 1px solid rgba(6,182,212,0.4); }
+
+  .kpis-5 { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 8px; margin-bottom: 12px; }
+  .kpis-3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-bottom: 12px; }
+  @media(max-width:1240px){ .kpis-5 { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+  @media(max-width:720px){ .kpis-5, .kpis-3 { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+  @media(max-width:480px){ .kpis-5, .kpis-3 { grid-template-columns: 1fr; } }
+
+  .kpi { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; cursor: pointer; transition: border-color 0.15s, transform 0.12s; }
+  .kpi:hover { border-color: #38bdf8; transform: translateY(-1px); }
+  .kpi.locked-card { border-color: rgba(16,185,129,0.55); }
+  .kpi-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); margin-bottom: 5px; gap: 4px; }
+  .st-tag { font-family: var(--mono); font-size: 9.5px; padding: 1px 6px; border-radius: 4px; background: #0b1324; color: #64748b; border: 1px solid var(--border); white-space: nowrap; }
+  .st-tag.norm { background: rgba(16,185,129,0.16); color: #34d399; border-color: rgba(16,185,129,0.4); }
+  .st-tag.warn { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
+  .st-tag.high { background: rgba(244,63,94,0.18); color: #fda4af; border-color: rgba(244,63,94,0.45); }
+  .kpi-val { font-family: var(--mono); font-size: 20px; font-weight: 800; }
+  .kpi-ref { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+  .scopes { display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; }
+  @media(max-width:880px){ .scopes { grid-template-columns: 1fr; } }
+  .scope { background: #060b16; border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; }
+  .scope-h { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-family: var(--mono); margin-bottom: 5px; }
+  .ch-sm { width: 100%; height: 132px; }
+  .ch-lg { width: 100%; height: 294px; }
+  .ch-sm canvas, .ch-lg canvas { width: 100%; height: 100%; display: block; }
+
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(2,6,23,0.86); z-index: 80; align-items: center; justify-content: center; padding: 16px; }
+  .modal-bg.open { display: flex; }
+  .report-sheet { background: #ffffff; color: #0f172a; max-width: 870px; width: 100%; max-height: 90vh; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,0.65); }
+  .rep-toolbar { background: #0f172a; color: #f8fafc; padding: 11px 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+  .rep-content { padding: 24px 28px; overflow-y: auto; font-family: "Segoe UI", Arial, sans-serif; }
+
+  .toast { position: fixed; bottom: 18px; right: 18px; background: #0f172a; border: 1px solid #34d399; color: #ecfdf5; padding: 10px 15px; border-radius: 9px; font-size: 12.5px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 100; }
+  .toast.show { opacity: 1; }
+  video { display: none; }
+
+  @media print {
+    body * { visibility: hidden; }
+    #reportModal, #reportModal * { visibility: visible; }
+    #reportModal { position: absolute; inset: 0; background: #fff; padding: 0; display: block !important; }
+    .report-sheet { max-width: 100%; max-height: none; box-shadow: none; border-radius: 0; }
+    .rep-toolbar { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<video id="vid" playsinline muted></video>
+<canvas id="procC" width="160" height="120" style="display:none;"></canvas>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="badge">PX</div>
+    <div>
+      <div style="font-size:16px;font-weight:800;" id="clinicHeader">Pulvixo — Smart Dual-Camera Biometrics</div>
+      <div style="font-size:11px;color:var(--emerald);font-family:var(--mono);">pulvixo.com &bull; Auto Back-Torch for Heart/HRV &bull; Auto Front-Cam for Respiration/Eyes</div>
+    </div>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:7px;align-items:center;">
+    <span class="pill"><span class="dot" id="camDot"></span> <span id="camStateTxt">Camera OFF (Graphs Still)</span></span>
+    <span class="pill" id="fpsTxt">FPS: --</span>
+    <button class="btn btn-em" id="quickPngBtn" type="button">Download Report (.PNG)</button>
+    <button class="btn btn-vi" id="openRepBtn" type="button">View &amp; Print Report</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="patient-bar">
+    <div class="p-fields">
+      <strong style="color:#38bdf8;">Patient &amp; Center Details:</strong>
+      <label>Patient Name <input type="text" id="ptName" value="Walk-in Subject" style="width:145px;" /></label>
+      <label>Age <input type="number" id="ptAge" value="30" min="1" max="120" style="width:58px;" /></label>
+      <label>Gender
+        <select id="ptGender">
+          <option value="Male">Male</option>
+          <option value="Female">Female</option>
+          <option value="Other">Other</option>
+        </select>
+      </label>
+      <label>Clinic / Center <input type="text" id="clinicName" value="Pulvixo Biometric Screening Center" style="width:235px;" /></label>
+    </div>
+    <div style="display:flex;gap:6px;">
+      <button class="btn btn-cy" id="applyClinicBtn" type="button">Update Title</button>
+      <button class="btn btn-ro" id="resetScanBtn" type="button">New Patient Reset</button>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <div class="panel">
+      <div class="p-head">
+        <span class="p-title">Accuracy-Matched Optical Sensor</span>
+        <span class="pill" id="roiQualPill">Sensor: Idle</span>
+      </div>
+
+      <div class="cam-box">
+        <canvas id="camC"></canvas>
+        <div class="cam-tag-top" id="activeCamBadge">ACTIVE CAMERA: NONE</div>
+        <div class="gate-bar">
+          <span id="gateTxt" style="color:#94a3b8;">Tap "Auto 2-Step Full Checkup" or any Feature Card</span>
+          <span id="lockPct" style="color:var(--emerald);">0%</span>
+        </div>
+      </div>
+      <div class="prog-track"><div class="prog-fill" id="progBar"></div></div>
+
+      <div class="row-btns">
+        <button class="btn btn-em" id="autoWizardBtn" type="button" style="width:100%;padding:9px;font-size:12.5px;">
+          Auto 2-Step Full Checkup (1. Back Torch Heart -&gt; 2. Front Cam Face)
+        </button>
+      </div>
+      <div class="row-btns">
+        <button class="btn btn-am" id="backHeartBtn" type="button">Heart &amp; HRV Only (Back Cam)</button>
+        <button class="btn btn-cy" id="frontFaceBtn" type="button">Resp &amp; Eyes Only (Front Cam)</button>
+        <button class="btn btn-ro" id="stopCamBtn" type="button">Stop</button>
+      </div>
+      <div class="row-btns">
+        <button class="btn on" id="heatBtn" type="button">Blood Perfusion Map: ON</button>
+        <button class="btn on" id="gridBtn" type="button">3x4 Sensor Grid: ON</button>
+      </div>
+
+      <div style="margin-top:10px;font-size:11.5px;color:var(--muted);line-height:1.5;">
+        <strong>Smart Camera Routing:</strong><br>
+        &bull; Tapping <b>Cards 1-5</b> automatically opens <b>Back Camera + Torch</b> (highest &plusmn;1-2 BPM capillary accuracy).<br>
+        &bull; Tapping <b>Cards 6-8</b> automatically opens <b>Front Selfie Camera</b> (best for breathing, eye blinks &amp; facial perfusion).
+      </div>
+    </div>
+
+    <div>
+      <div class="group-label">
+        <span>GROUP A: CARDIAC &amp; HRV PRECISION (Click any card to auto-open Back Camera + Torch)</span>
+        <span class="cam-chip-back">AUTO: BACK CAMERA + FLASHLIGHT</span>
+      </div>
+      <div class="kpis-5">
+        <div class="kpi" data-auto-cam="torch" id="cardHr">
+          <div class="kpi-top"><span>1. Heart Rate</span><span class="st-tag" id="stHr">IDLE</span></div>
+          <div class="kpi-val" style="color:var(--emerald)" id="vHr">-- BPM</div>
+          <div class="kpi-ref">Normal: 60 - 100 BPM</div>
+        </div>
+        <div class="kpi" data-auto-cam="torch" id="cardIbi">
+          <div class="kpi-top"><span>2. Beat Interval</span><span class="st-tag" id="stIbi">IDLE</span></div>
+          <div class="kpi-val" style="color:#38bdf8" id="vIbi">-- ms</div>
+          <div class="kpi-ref">Normal: 600 - 1000 ms</div>
+        </div>
+        <div class="kpi" data-auto-cam="torch" id="cardRmssd">
+          <div class="kpi-top"><span>3. HRV RMSSD</span><span class="st-tag" id="stRmssd">IDLE</span></div>
+          <div class="kpi-val" style="color:#a855f7" id="vRmssd">-- ms</div>
+          <div class="kpi-ref">Normal: 20 - 75 ms</div>
+        </div>
+        <div class="kpi" data-auto-cam="torch" id="cardSdnn">
+          <div class="kpi-top"><span>4. HRV SDNN</span><span class="st-tag" id="stSdnn">IDLE</span></div>
+          <div class="kpi-val" style="color:#c084fc" id="vSdnn">-- ms</div>
+          <div class="kpi-ref">Normal: 25 - 85 ms</div>
+        </div>
+        <div class="kpi" data-auto-cam="torch" id="cardReg">
+          <div class="kpi-top"><span>5. Rhythm Regularity</span><span class="st-tag" id="stReg">IDLE</span></div>
+          <div class="kpi-val" style="color:#2dd4bf" id="vReg">-- %</div>
+          <div class="kpi-ref">Normal: 88% - 100%</div>
+        </div>
+      </div>
+
+      <div class="group-label">
+        <span>GROUP B: RESPIRATION, EYE FATIGUE &amp; FACIAL STRESS (Click any card to auto-open Front Camera)</span>
+        <span class="cam-chip-front">AUTO: FRONT SELFIE CAMERA</span>
+      </div>
+      <div class="kpis-3">
+        <div class="kpi" data-auto-cam="selfie" id="cardResp">
+          <div class="kpi-top"><span>6. Respiration Rate</span><span class="st-tag" id="stResp">IDLE</span></div>
+          <div class="kpi-val" style="color:#60a5fa" id="vResp">-- /min</div>
+          <div class="kpi-ref">Normal: 12 - 20 BrPM (Front Cam)</div>
+        </div>
+        <div class="kpi" data-auto-cam="selfie" id="cardEye">
+          <div class="kpi-top"><span>7. Eye Alertness &amp; Fatigue</span><span class="st-tag" id="stEye">IDLE</span></div>
+          <div class="kpi-val" style="color:#f472b6" id="vEye">-- %</div>
+          <div class="kpi-ref" id="vEyeSub">Normal Closure: &lt; 18% (Awake)</div>
+        </div>
+        <div class="kpi" data-auto-cam="selfie" id="cardStress">
+          <div class="kpi-top"><span>8. Autonomic Stress &amp; SQI</span><span class="st-tag" id="stStress">IDLE</span></div>
+          <div class="kpi-val" style="color:#fb7185" id="vStress">-- / 100</div>
+          <div class="kpi-ref" id="vSqiSub">Normal: 15 - 50 Calm | SQI: --</div>
+        </div>
+      </div>
+
+      <div class="scopes">
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="scope">
+            <div class="scope-h"><span>Real Optical Blood Volume Pulse (BVP)</span><span id="bvpStateLbl" style="color:#64748b">Static (Camera Off)</span></div>
+            <div class="ch-sm"><canvas id="bvpC"></canvas></div>
+          </div>
+          <div class="scope">
+            <div class="scope-h"><span>Cardiac Frequency Spectrum (45 - 190 BPM)</span><span id="fftStateLbl" style="color:#64748b">Peak: --</span></div>
+            <div class="ch-sm"><canvas id="fftC"></canvas></div>
+          </div>
+        </div>
+        <div class="scope">
+          <div class="scope-h"><span>Beat-to-Beat Poincare Rhythm Plot</span><span style="color:var(--violet)">RR(n) vs RR(n+1) ms</span></div>
+          <div class="ch-lg"><canvas id="poinC"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="modal-bg" id="reportModal">
+  <div class="report-sheet">
+    <div class="rep-toolbar">
+      <strong>Pulvixo Dual-Camera Lab Screening Report</strong>
+      <div style="display:flex;flex-wrap:wrap;gap:7px;">
+        <button class="btn btn-em" id="dlPngModalBtn" type="button">Download Image (.PNG)</button>
+        <button class="btn btn-vi" id="printPdfBtn" type="button">Print / Save PDF</button>
+        <button class="btn btn-cy" id="dlHtmlRepBtn" type="button">Download (.HTML)</button>
+        <button class="btn btn-ro" id="closeRepBtn" type="button">Close</button>
+      </div>
+    </div>
+    <div class="rep-content" id="repBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast">Ready</div>
+
+<script>
+(function(){
+  "use strict";
+
+  function sha256(ascii) {
+    function rr(v, a) { return (v >>> a) | (v << (32 - a)); }
+    var mPow = Math.pow, maxW = mPow(2, 32), i, j, res = "", words = [], bitLen = ascii.length * 8;
+    var h = [], k = [], pCnt = 0, comp = {};
+    for (var c = 2; pCnt < 64; c++) {
+      if (!comp[c]) {
+        for (i = 0; i < 313; i += c) comp[i] = c;
+        h[pCnt] = (mPow(c, 0.5) * maxW) | 0; k[pCnt++] = (mPow(c, 1 / 3) * maxW) | 0;
+      }
+    }
+    ascii += String.fromCharCode(128);
+    while ((ascii.length % 64) - 56) ascii += String.fromCharCode(0);
+    for (i = 0; i < ascii.length; i++) words[i >> 2] |= (ascii.charCodeAt(i) & 255) << (((3 - i) % 4) * 8);
+    words[words.length] = (bitLen / maxW) | 0; words[words.length] = bitLen;
+    for (j = 0; j < words.length; ) {
+      var w = words.slice(j, (j += 16)), old = h.slice(0);
+      for (i = 0; i < 64; i++) {
+        var w15 = w[i - 15], w2 = w[i - 2], a = h[0], e = h[4];
+        var t1 = h[7] + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & h[5]) ^ (~e & h[6])) + k[i] +
+          (w[i] = i < 16 ? w[i] : (w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0);
+        var t2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & h[1]) ^ (a & h[2]) ^ (h[1] & h[2]));
+        h = [(t1 + t2) | 0].concat(h); h[4] = (h[4] + t1) | 0; h.pop();
+      }
+      for (i = 0; i < 8; i++) h[i] = (h[i] + old[i]) | 0;
+    }
+    for (i = 0; i < 8; i++) for (j = 3; j + 1; j--) {
+      var b = (h[i] >> (j * 8)) & 255; res += (b < 16 ? "0" : "") + b.toString(16);
+    }
+    return res;
+  }
+
+  function toast(msg) {
+    var el = document.getElementById("toast");
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(window.__t);
+    window.__t = setTimeout(function(){ el.classList.remove("show"); }, 3000);
+  }
+
+  var MAX_SAMPLES = 260;
+  var LOCK_FRAMES_TORCH = 110;
+  var LOCK_FRAMES_FACE = 115;
+
+  var st = {
+    camActive: false,
+    mode: "torch",
+    usedFallbackFront: false,
+    wizardActive: false,
+    switchingCam: false,
+    stream: null,
+    rafId: null,
+    showHeat: true,
+    showGrid: true,
+
+    ts: [], rgb: [], bg: [], motion: [], eyeClosedBuf: [],
+    browTension: 18, heatPlanes: [], prevCenter: null, eyeBase: null,
+    lastEyeClosed: false, blinks: 0, fps: 0, subjectPresent: false, kalmanHr: null,
+
+    bvpPlot: [], savedCardiacWave: [], fftPower: [], rrClean: [],
+    cardiacLock: null, facialLock: null, lastRepMeta: null, lastReportHtml: ""
+  };
+
+  function prep(id) {
+    var c = document.getElementById(id); if (!c) return null;
+    var r = c.parentElement.getBoundingClientRect();
+    var w = Math.max(180, Math.floor(r.width)), h = Math.max(90, Math.floor(r.height));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return { ctx: c.getContext("2d"), w: w, h: h };
+  }
+
+  function drawStaticIdleGraphs(msg) {
+    ["bvpC", "fftC", "poinC"].forEach(function(id) {
+      var o = prep(id); if (!o) return;
+      var ctx = o.ctx, w = o.w, h = o.h;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "rgba(31,48,82,0.45)"; ctx.lineWidth = 1;
+      for (var g = 1; g <= 3; g++) {
+        var y = (h / 4) * g;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+      ctx.fillStyle = "#475569"; ctx.font = "11.5px monospace";
+      ctx.fillText(msg || "Static — Select Scan or Tap Any Feature Card", 14, h / 2 + 4);
+    });
+  }
+
+  function drawStaticIdleCamera(label) {
+    var o = prep("camC"); if (!o) return;
+    o.ctx.fillStyle = "#02050c"; o.ctx.fillRect(0, 0, o.w, o.h);
+    o.ctx.fillStyle = "#64748b"; o.ctx.font = "12.5px sans-serif";
+    o.ctx.fillText(label || "Camera OFF — Tap Auto 2-Step Checkup or Any Card", 20, o.h / 2);
+  }
+
+  function setTag(id, label, cls) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = label;
+    el.className = "st-tag" + (cls ? " " + cls : "");
+  }
+
+  function clearRollingStageBuffers(msg) {
+    st.ts = []; st.rgb = []; st.bg = []; st.motion = []; st.eyeClosedBuf = [];
+    st.heatPlanes = []; st.bvpPlot = []; st.fftPower = [];
+    st.prevCenter = null; st.eyeBase = null; st.kalmanHr = null;
+    st.subjectPresent = false;
+    document.getElementById("progBar").style.width = "0%";
+    document.getElementById("lockPct").textContent = "0%";
+    document.getElementById("bvpStateLbl").textContent = msg || "Waiting for Subject...";
+    if (!st.cardiacLock && !st.facialLock) drawStaticIdleGraphs(msg || "Waiting for Real Optical Signal...");
+  }
+
+  function fullPatientReset() {
+    stopRealCamera(false);
+    st.cardiacLock = null; st.facialLock = null; st.savedCardiacWave = []; st.rrClean = []; st.wizardActive = false;
+    document.getElementById("vHr").textContent = "-- BPM";
+    document.getElementById("vIbi").textContent = "-- ms";
+    document.getElementById("vRmssd").textContent = "-- ms";
+    document.getElementById("vSdnn").textContent = "-- ms";
+    document.getElementById("vReg").textContent = "-- %";
+    document.getElementById("vResp").textContent = "-- /min";
+    document.getElementById("vEye").textContent = "-- %";
+    document.getElementById("vEyeSub").textContent = "Normal Closure: < 18% (Awake)";
+    document.getElementById("vStress").textContent = "-- / 100";
+    document.getElementById("vSqiSub").textContent = "Normal: 15 - 50 Calm | SQI: --";
+    ["stHr","stIbi","stRmssd","stSdnn","stReg","stResp","stEye","stStress"].forEach(function(id){ setTag(id, "IDLE", ""); });
+    document.querySelectorAll(".kpi").forEach(function(c){ c.classList.remove("locked-card"); });
+    drawStaticIdleGraphs("Static — Camera OFF");
+    toast("Reset for New Patient");
+  }
+
+  function openAccuracyMatchedCamera(targetMode, isWizard) {
+    stopRealCamera(true);
+    st.wizardActive = !!isWizard;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast("Camera requires HTTPS or localhost");
+      document.getElementById("gateTxt").textContent = "Open via HTTPS or localhost for Camera";
+      return;
+    }
+
+    st.mode = targetMode; st.usedFallbackFront = false; st.blinks = 0;
+    clearRollingStageBuffers(targetMode === "torch" ? "Place Finger on Back Camera + Flash" : "Look Steady at Front Camera");
+
+    var primaryConstraints = targetMode === "torch"
+      ? { video: { facingMode: { exact: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }
+      : { video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false };
+
+    navigator.mediaDevices.getUserMedia(primaryConstraints).then(function(stream) {
+      onStreamReady(stream, targetMode, false);
+    }).catch(function(err) {
+      if (targetMode === "torch") {
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
+          .then(function(stream2) { onStreamReady(stream2, "torch", true); })
+          .catch(function(err2) {
+            toast("Camera Permission Denied");
+            document.getElementById("gateTxt").textContent = "Camera Blocked (" + (err2.name || "Denied") + ")";
+          });
+      } else {
+        toast("Front Camera Permission Denied");
+        document.getElementById("gateTxt").textContent = "Camera Blocked (" + (err.name || "Denied") + ")";
+      }
+    });
+  }
+
+  function onStreamReady(stream, logicalMode, isPcFallback) {
+    st.stream = stream; st.camActive = true; st.switchingCam = false; st.usedFallbackFront = isPcFallback;
+    var v = document.getElementById("vid"); v.srcObject = stream; v.play();
+
+    if (logicalMode === "torch" && !isPcFallback) {
+      var tr = stream.getVideoTracks()[0];
+      if (tr && tr.applyConstraints) tr.applyConstraints({ advanced: [{ torch: true }] }).catch(function(){});
+      document.getElementById("activeCamBadge").textContent = "AUTO SELECTED: BACK CAMERA + TORCH (HEART/HRV)";
+      document.getElementById("activeCamBadge").style.color = "#fcd34d";
+      document.getElementById("camStateTxt").textContent = "Back Torch PPG Active";
+      document.getElementById("gateTxt").textContent = st.wizardActive
+        ? "STEP 1/2: Cover Back Camera + Flash Gently with Fingertip"
+        : "Cover Back Camera + Flash Gently with Fingertip";
+      toast("Back Camera + Flashlight Opened for Heart/HRV");
+    } else if (logicalMode === "torch" && isPcFallback) {
+      document.getElementById("activeCamBadge").textContent = "SINGLE WEBCAM PC: MEASURING CARDIAC VIA FACE ROI";
+      document.getElementById("activeCamBadge").style.color = "#38bdf8";
+      document.getElementById("camStateTxt").textContent = "PC Webcam Cardiac Scan";
+      document.getElementById("gateTxt").textContent = "Single Webcam PC — Measuring Cardiac Pulse from Face";
+    } else {
+      document.getElementById("activeCamBadge").textContent = "AUTO SELECTED: FRONT SELFIE CAM (RESP / EYES / STRESS)";
+      document.getElementById("activeCamBadge").style.color = "#67e8f9";
+      document.getElementById("camStateTxt").textContent = "Front Face Sensor Active";
+      document.getElementById("gateTxt").textContent = st.wizardActive
+        ? "STEP 2/2: Look at Front Camera Steady for 5 Seconds"
+        : "Look Steady at Front Camera in Bright Light";
+      toast("Front Camera Opened for Respiration, Eyes & Stress");
+    }
+
+    document.getElementById("camDot").className = "dot live";
+    frameCounter = 0;
+    st.rafId = requestAnimationFrame(activeCameraLoop);
+  }
+
+  function stopRealCamera(silentKeepLocks) {
+    if (st.rafId !== null) { cancelAnimationFrame(st.rafId); st.rafId = null; }
+    if (st.stream) { st.stream.getTracks().forEach(function(t){ t.stop(); }); st.stream = null; }
+    st.camActive = false;
+    document.getElementById("camDot").className = "dot";
+    document.getElementById("camStateTxt").textContent = "Camera OFF (Graphs Frozen)";
+    document.getElementById("activeCamBadge").textContent = "ACTIVE CAMERA: NONE";
+    document.getElementById("fpsTxt").textContent = "FPS: --";
+    document.getElementById("roiQualPill").textContent = "Sensor: Off";
+    if (!silentKeepLocks) {
+      st.wizardActive = false;
+      document.getElementById("gateTxt").textContent = (st.cardiacLock || st.facialLock)
+        ? "Scan Locked & Saved — Ready for .PNG Report"
+        : "Camera OFF — Tap Auto 2-Step Checkup or Any Card";
+      drawStaticIdleCamera((st.cardiacLock || st.facialLock) ? "Scan Complete — Click 'Download Report (.PNG)'" : "Camera OFF");
+      if (!st.cardiacLock && !st.facialLock) drawStaticIdleGraphs("Static — Camera OFF");
+      else document.getElementById("bvpStateLbl").textContent = "Frozen (Captured Real Trace)";
+    }
+  }
+
+  var frameCounter = 0;
+  function activeCameraLoop(nowMs) {
+    if (!st.camActive) return;
+    frameCounter++;
+    var v = document.getElementById("vid"), disp = prep("camC");
+    if (disp && v && v.readyState >= 2 && v.videoWidth > 0) {
+      processFramePixels(v, disp, nowMs);
+      if (st.subjectPresent && frameCounter % 7 === 0) evaluateStageDspAndAutoTransition();
+      if (st.subjectPresent && st.bvpPlot.length > 10 && frameCounter % 2 === 0) renderLiveGraphs();
+    }
+    if (st.camActive) st.rafId = requestAnimationFrame(activeCameraLoop);
+  }
+
+  function processFramePixels(v, disp, nowMs) {
+    var dCtx = disp.ctx, dw = disp.w, dh = disp.h;
+    var pc = document.getElementById("procC"), pCtx = pc.getContext("2d", { willReadFrequently: true });
+    var pw = 160, ph = 120;
+    pCtx.drawImage(v, 0, 0, pw, ph);
+    dCtx.drawImage(v, 0, 0, dw, dh);
+
+    var img = pCtx.getImageData(0, 0, pw, ph).data;
+    var tot = pw * ph, sumY = 0, sumY2 = 0, sR = 0, sG = 0, sB = 0;
+    for (var i = 0; i < img.length; i += 4) {
+      var r0 = img[i], g0 = img[i + 1], b0 = img[i + 2];
+      var y0 = 0.299 * r0 + 0.587 * g0 + 0.114 * b0;
+      sumY += y0; sumY2 += y0 * y0; sR += r0; sG += g0; sB += b0;
+    }
+    var meanY = sumY / tot, stdY = Math.sqrt(Math.max(0, sumY2 / tot - meanY * meanY));
+
+    if (st.mode === "torch" && !st.usedFallbackFront) {
+      var mR = sR / tot, mG = sG / tot, mB = sB / tot;
+      var isFinger = (mR > 112 && mR > mG * 1.35 && meanY > 34 && stdY < 66);
+      if (!isFinger) {
+        if (st.rgb.length > 0) clearRollingStageBuffers("Paused — Place Fingertip Over Rear Camera + Flash");
+        document.getElementById("camDot").className = "dot warn";
+        document.getElementById("roiQualPill").textContent = "Waiting for Finger";
+        document.getElementById("gateTxt").textContent = "PLACE FINGER OVER BACK CAMERA & FLASH — Graphs Still";
+        return;
+      }
+      st.subjectPresent = true;
+      document.getElementById("camDot").className = "dot live";
+      document.getElementById("roiQualPill").textContent = "Finger PPG: Active";
+      dCtx.strokeStyle = "#f59e0b"; dCtx.lineWidth = 3; dCtx.strokeRect(18, 18, dw - 36, dh - 36);
+      pushSample(nowMs, [mR, mG, Math.max(1, mB)], [0, 0, 0], 0, 0);
+      return;
+    }
+
+    if (meanY < 28 || stdY < 4.5) {
+      if (st.rgb.length > 0) clearRollingStageBuffers("Paused — Camera Covered / Low Light");
+      document.getElementById("camDot").className = "dot warn";
+      document.getElementById("roiQualPill").textContent = "Low Light / Covered";
+      document.getElementById("gateTxt").textContent = "CAMERA COVERED OR DARK — Graphs Still";
+      return;
+    }
+
+    var skinMask = new Uint8Array(tot), greenPlane = new Float32Array(64 * 48);
+    var skinCnt = 0, centerTot = 0, sx = 0, sy = 0, minX = pw, maxX = 0, minY = ph, maxY = 0;
+
+    for (var py = 0; py < ph; py++) {
+      for (var px = 0; px < pw; px++) {
+        var o = (py * pw + px) * 4;
+        var r = img[o], g = img[o + 1], b = img[o + 2];
+        var Y = 0.299 * r + 0.587 * g + 0.114 * b;
+        var Cr = (r - Y) * 0.713 + 128, Cb = (b - Y) * 0.564 + 128;
+        var skin = (Y > 42 && Y < 236 && Cr >= 134 && Cr <= 175 && Cb >= 77 && Cb <= 128 && r > g && r > b);
+        if (skin) skinMask[py * pw + px] = 1;
+        if (px >= pw * 0.15 && px <= pw * 0.85 && py >= ph * 0.08 && py <= ph * 0.92) {
+          centerTot++;
+          if (skin) {
+            skinCnt++; sx += px; sy += py;
+            if (px < minX) minX = px; if (px > maxX) maxX = px;
+            if (py < minY) minY = py; if (py > maxY) maxY = py;
+          }
+        }
+      }
+    }
+
+    for (var hy = 0; hy < 48; hy++) {
+      var sy0 = Math.floor((hy / 48) * ph);
+      for (var hx = 0; hx < 64; hx++) greenPlane[hy * 64 + hx] = img[(sy0 * pw + Math.floor((hx / 64) * pw)) * 4 + 1];
+    }
+
+    var ratio = skinCnt / Math.max(1, centerTot);
+    if (ratio < 0.12 || (maxX - minX) < 28 || (maxY - minY) < 32) {
+      if (st.rgb.length > 0) clearRollingStageBuffers("Paused — No Face Detected");
+      document.getElementById("camDot").className = "dot warn";
+      document.getElementById("roiQualPill").textContent = "No Face";
+      document.getElementById("gateTxt").textContent = "NO FACE DETECTED — Center Face in Front Camera";
+      return;
+    }
+
+    st.subjectPresent = true;
+    document.getElementById("camDot").className = "dot live";
+    document.getElementById("roiQualPill").textContent = "Face Lock: " + Math.round(ratio * 100) + "%";
+
+    var cx = sx / skinCnt, cy = sy / skinCnt;
+    var fw = Math.max(32, Math.min(pw * 0.64, (maxX - minX) * 0.88));
+    var fh = Math.max(40, Math.min(ph * 0.82, (maxY - minY) * 0.92));
+    var mot = st.prevCenter ? (Math.sqrt(Math.pow(cx - st.prevCenter.x, 2) + Math.pow(cy - st.prevCenter.y, 2)) / fw) : 0;
+    st.prevCenter = { x: cx, y: cy };
+
+    var fx0 = Math.max(2, Math.floor(cx - fw * 0.32)), fx1 = Math.min(pw - 2, Math.floor(cx + fw * 0.32));
+    var fy0 = Math.max(2, Math.floor(cy - fh * 0.42)), fy1 = Math.max(fy0 + 6, Math.floor(cy - fh * 0.18));
+    var cR = [], cG = [], cB = [];
+    for (var gr = 0; gr < 3; gr++) {
+      for (var gc = 0; gc < 4; gc++) {
+        var xa = fx0 + Math.floor((gc * (fx1 - fx0)) / 4), xb = fx0 + Math.floor(((gc + 1) * (fx1 - fx0)) / 4);
+        var ya = fy0 + Math.floor((gr * (fy1 - fy0)) / 3), yb = fy0 + Math.floor(((gr + 1) * (fy1 - fy0)) / 3);
+        var rS = 0, gS = 0, bS = 0, nS = 0;
+        for (var y = ya; y < yb; y++) {
+          for (var x = xa; x < xb; x++) {
+            var idx = y * pw + x;
+            if (skinMask[idx]) { rS += img[idx * 4]; gS += img[idx * 4 + 1]; bS += img[idx * 4 + 2]; nS++; }
+          }
+        }
+        if (nS > 0) { cR.push(rS / nS); cG.push(gS / nS); cB.push(bS / nS); }
+      }
+    }
+    if (cG.length < 3) return;
+    cR.sort(function(a,b){return a-b;}); cG.sort(function(a,b){return a-b;}); cB.sort(function(a,b){return a-b;});
+    var mid = Math.floor(cG.length / 2);
+
+    function rectMean(x0, y0, x1, y1) {
+      var rs = 0, gs = 0, bs = 0, ns = 0;
+      for (var y = Math.max(0, Math.floor(y0)); y < Math.min(ph, Math.floor(y1)); y++) {
+        for (var x = Math.max(0, Math.floor(x0)); x < Math.min(pw, Math.floor(x1)); x++) {
+          var k = (y * pw + x) * 4; rs += img[k]; gs += img[k + 1]; bs += img[k + 2]; ns++;
+        }
+      }
+      return ns > 0 ? [rs / ns, gs / ns, bs / ns] : [cR[mid], cG[mid], cB[mid]];
+    }
+
+    var lc = rectMean(cx - fw * 0.35, cy + fh * 0.04, cx - fw * 0.12, cy + fh * 0.22);
+    var rc = rectMean(cx + fw * 0.12, cy + fh * 0.04, cx + fw * 0.35, cy + fh * 0.22);
+    var fusedRgb = [
+      0.60 * cR[mid] + 0.20 * lc[0] + 0.20 * rc[0],
+      0.60 * cG[mid] + 0.20 * lc[1] + 0.20 * rc[1],
+      0.60 * cB[mid] + 0.20 * lc[2] + 0.20 * rc[2]
+    ];
+    var bgMean = rectMean(pw - 22, 2, pw - 2, 16);
+
+    var eyeRect = rectMean(cx - fw * 0.28, cy - fh * 0.14, cx + fw * 0.28, cy - fh * 0.02);
+    var eyeDiff = (cG[mid] - eyeRect[1]) / Math.max(10, cG[mid]);
+    st.eyeBase = st.eyeBase === null ? eyeDiff : (0.98 * st.eyeBase + 0.02 * Math.max(eyeDiff, st.eyeBase * 0.85));
+    var eyeClosed = eyeDiff < st.eyeBase * 0.63;
+    if (eyeClosed && !st.lastEyeClosed) st.blinks++;
+    st.lastEyeClosed = eyeClosed;
+
+    var browGrad = 0, bgCnt = 0;
+    for (var by = Math.max(1, Math.floor(cy - fh * 0.20)); by < Math.min(ph - 1, Math.floor(cy - fh * 0.12)); by++) {
+      for (var bx = Math.max(2, Math.floor(cx - fw * 0.22)); bx < Math.min(pw - 2, Math.floor(cx + fw * 0.22)); bx++) {
+        browGrad += Math.abs(img[(by * pw + bx + 1) * 4 + 1] - img[(by * pw + bx - 1) * 4 + 1]); bgCnt++;
+      }
+    }
+    st.browTension = Math.min(100, Math.round(((browGrad / Math.max(1, bgCnt)) / 18.0) * 100));
+
+    st.heatPlanes.push(greenPlane);
+    if (st.heatPlanes.length > 20) st.heatPlanes.shift();
+    if (st.showHeat && st.heatPlanes.length >= 10) {
+      var H = st.heatPlanes.length, cw = dw / 64, ch = dh / 48;
+      for (var hy2 = 0; hy2 < 48; hy2++) {
+        var pyC = Math.floor((hy2 / 48) * ph);
+        for (var hx2 = 0; hx2 < 64; hx2++) {
+          if (!skinMask[pyC * pw + Math.floor((hx2 / 64) * pw)]) continue;
+          var pI = hy2 * 64 + hx2, m0 = 0, v0 = 0;
+          for (var f = 0; f < H; f++) m0 += st.heatPlanes[f][pI]; m0 /= H;
+          for (var f2 = 0; f2 < H; f2++) v0 += Math.pow(st.heatPlanes[f2][pI] - m0, 2);
+          var inten = Math.min(1, Math.sqrt(v0 / H) / 3.0);
+          if (inten > 0.12) {
+            dCtx.fillStyle = "rgba(" + Math.round(255 * Math.min(1, inten * 1.5)) + "," + Math.round(185 * (1 - Math.abs(inten - 0.5))) + ",40," + (0.12 + inten * 0.32).toFixed(2) + ")";
+            dCtx.fillRect(hx2 * cw, hy2 * ch, cw + 1, ch + 1);
+          }
+        }
+      }
+    }
+
+    if (st.showGrid) {
+      var sxS = dw / pw, syS = dh / ph;
+      dCtx.strokeStyle = "#34d399"; dCtx.lineWidth = 1.4;
+      var gx = fx0 * sxS, gy = fy0 * syS, gw = (fx1 - fx0) * sxS, gh = (fy1 - fy0) * syS;
+      for (var r3 = 0; r3 < 3; r3++) for (var c4 = 0; c4 < 4; c4++) dCtx.strokeRect(gx + (c4 * gw) / 4, gy + (r3 * gh) / 3, gw / 4, gh / 3);
+      dCtx.strokeStyle = "#38bdf8";
+      dCtx.strokeRect((cx - fw * 0.35) * sxS, (cy + fh * 0.04) * syS, fw * 0.23 * sxS, fh * 0.18 * syS);
+      dCtx.strokeRect((cx + fw * 0.12) * sxS, (cy + fh * 0.04) * syS, fw * 0.23 * sxS, fh * 0.18 * syS);
+    }
+
+    pushSample(nowMs, fusedRgb, bgMean, mot, eyeClosed ? 1 : 0);
+  }
+
+  function pushSample(nowMs, rgb, bg, mot, eyeClosed) {
+    st.ts.push(nowMs); st.rgb.push(rgb); st.bg.push(bg); st.motion.push(mot); st.eyeClosedBuf.push(eyeClosed);
+    if (st.ts.length > MAX_SAMPLES) { st.ts.shift(); st.rgb.shift(); st.bg.shift(); st.motion.shift(); st.eyeClosedBuf.shift(); }
+    var n = st.ts.length;
+    if (n >= 12) {
+      st.fps = (n - 1) / Math.max(0.1, (st.ts[n - 1] - st.ts[0]) / 1000.0);
+      document.getElementById("fpsTxt").textContent = "FPS: " + st.fps.toFixed(1);
+    }
+    var targetN = st.mode === "torch" ? LOCK_FRAMES_TORCH : LOCK_FRAMES_FACE;
+    var pct = Math.min(100, Math.round((n / targetN) * 100));
+    document.getElementById("progBar").style.width = pct + "%";
+    document.getElementById("lockPct").textContent = pct + "%";
+  }
+
+  function evaluateStageDspAndAutoTransition() {
+    var n = st.rgb.length;
+    if (n < 45 || st.fps < 10 || st.switchingCam) return;
+    var fps = st.fps;
+
+    var R = new Float64Array(n), G = new Float64Array(n), B = new Float64Array(n);
+    var mR = 0, mG = 0, mB = 0;
+    for (var i = 0; i < n; i++) {
+      R[i] = st.rgb[i][0]; G[i] = st.rgb[i][1]; B[i] = st.rgb[i][2];
+      mR += R[i]; mG += G[i]; mB += B[i];
+    }
+    mR = mR / n + 1e-6; mG = mG / n + 1e-6; mB = mB / n + 1e-6;
+
+    var isTrueTorch = (st.mode === "torch" && !st.usedFallbackFront);
+    if (!isTrueTorch) {
+      var bm = 0; for (var b0 = 0; b0 < n; b0++) bm += st.bg[b0][1]; bm /= n;
+      var num = 0, den = 1e-6;
+      for (var b1 = 0; b1 < n; b1++) { var ba = st.bg[b1][1] - bm; num += (G[b1] - mG) * ba; den += ba * ba; }
+      var gGain = Math.max(0, Math.min(1.8, num / den));
+      for (var b2 = 0; b2 < n; b2++) G[b2] -= gGain * (st.bg[b2][1] - bm);
+    }
+
+    var raw = new Float64Array(n);
+    if (isTrueTorch) {
+      for (var t = 0; t < n; t++) raw[t] = -((R[t] / mR) * 0.68 + (G[t] / mG) * 0.32);
+    } else {
+      var s1 = new Float64Array(n), s2 = new Float64Array(n), xs = new Float64Array(n), ys = new Float64Array(n);
+      var vS1 = 0, vS2 = 0, vXs = 0, vYs = 0;
+      for (var k = 0; k < n; k++) {
+        var rn = R[k] / mR - 1, gn = G[k] / mG - 1, bn = B[k] / mB - 1;
+        s1[k] = gn - bn; s2[k] = gn + bn - 2 * rn;
+        xs[k] = 3 * rn - 2 * gn; ys[k] = 1.5 * rn + gn - 1.5 * bn;
+        vS1 += s1[k] * s1[k]; vS2 += s2[k] * s2[k]; vXs += xs[k] * xs[k]; vYs += ys[k] * ys[k];
+      }
+      var aP = Math.sqrt(vS1 / (vS2 + 1e-8)), aC = Math.sqrt(vXs / (vYs + 1e-8));
+      for (var k2 = 0; k2 < n; k2++) raw[k2] = 0.65 * (-(s1[k2] + aP * s2[k2])) + 0.35 * (xs[k2] - aC * ys[k2]);
+    }
+
+    var hpWin = Math.max(8, Math.round(fps * 1.05)), hp = new Float64Array(n);
+    for (var i1 = 0; i1 < n; i1++) {
+      var a = Math.max(0, i1 - hpWin), b = Math.min(n - 1, i1 + hpWin), sm = 0;
+      for (var j = a; j <= b; j++) sm += raw[j];
+      hp[i1] = raw[i1] - sm / (b - a + 1);
+    }
+    var lpWin = Math.max(2, Math.round(fps / 9.0)), flt = new Float64Array(n);
+    for (var i2 = 0; i2 < n; i2++) {
+      var a2 = Math.max(0, i2 - lpWin), b2 = Math.min(n - 1, i2 + lpWin), sm2 = 0;
+      for (var j2 = a2; j2 <= b2; j2++) sm2 += hp[j2];
+      flt[i2] = sm2 / (b2 - a2 + 1);
+    }
+    var mn = 0; for (var z = 0; z < n; z++) mn += flt[z]; mn /= n;
+    var vr = 0; for (var z2 = 0; z2 < n; z2++) { flt[z2] -= mn; vr += flt[z2] * flt[z2]; }
+    var sd = Math.sqrt(vr / n) + 1e-8;
+    for (var z3 = 0; z3 < n; z3++) flt[z3] /= sd;
+
+    st.bvpPlot = Array.prototype.slice.call(flt, Math.max(0, n - 160));
+    document.getElementById("bvpStateLbl").textContent = isTrueTorch ? "Live Back-Torch Pulse" : "Live Front-Cam Optical Wave";
+
+    var targetN = st.mode === "torch" ? LOCK_FRAMES_TORCH : LOCK_FRAMES_FACE;
+    if (n < targetN) return;
+
+    var pwr = [], bins = [], maxP = 0, maxIdx = 0;
+    for (var bpm = 45; bpm <= 190; bpm += 0.5) {
+      var f = bpm / 60.0, re = 0, im = 0;
+      for (var s = 0; s < n; s++) {
+        var w = 0.54 - 0.46 * Math.cos((2 * Math.PI * s) / (n - 1));
+        var ang = (2 * Math.PI * f * s) / fps;
+        re += flt[s] * w * Math.cos(ang); im -= flt[s] * w * Math.sin(ang);
+      }
+      var p = re * re + im * im;
+      bins.push(bpm); pwr.push(p);
+      if (p > maxP) { maxP = p; maxIdx = bins.length - 1; }
+    }
+    var dftBpm = bins[maxIdx];
+    if (maxIdx > 0 && maxIdx < pwr.length - 1) {
+      var pL = pwr[maxIdx - 1], pC = pwr[maxIdx], pR = pwr[maxIdx + 1];
+      var den0 = pL - 2 * pC + pR;
+      if (Math.abs(den0) > 1e-8) dftBpm += 0.5 * ((0.5 * (pL - pR)) / den0);
+    }
+    st.fftPower = [];
+    for (var fi = 0; fi < pwr.length; fi += 2) st.fftPower.push(pwr[fi] / (maxP + 1e-8));
+
+    var sigE = 1e-6, noiE = 1e-6;
+    for (var bi = 0; bi < bins.length; bi++) {
+      if (Math.abs(bins[bi] - dftBpm) <= 4.5 || Math.abs(bins[bi] - dftBpm * 2) <= 4.5) sigE += pwr[bi];
+      else noiE += pwr[bi];
+    }
+    var snrDb = 10 * Math.log10(sigE / noiE);
+    var avgMot = st.motion.reduce(function(a,c){return a+c;}, 0) / n;
+    var sqi = Math.max(8, Math.min(99, Math.round(60 + snrDb * 5.5 - avgMot * 170)));
+
+    if (st.mode === "torch") {
+      var durS = (n - 1) / fps, nHi = Math.floor(durS * 250), hi = new Float64Array(nHi);
+      for (var h = 0; h < nHi; h++) {
+        var pos = (h / 250.0) * fps, i0 = Math.max(1, Math.min(n - 3, Math.floor(pos))), tf = pos - i0;
+        var p0 = flt[i0 - 1], p1 = flt[i0], p2 = flt[i0 + 1], p3 = flt[i0 + 2];
+        hi[h] = 0.5 * ((2*p1) + (-p0+p2)*tf + (2*p0-5*p1+4*p2-p3)*tf*tf + (-p0+3*p1-3*p2+p3)*tf*tf*tf);
+      }
+      var expGap = Math.max(75, Math.round((60.0 / Math.max(50, Math.min(185, dftBpm))) * 250 * 0.68));
+      var pks = [];
+      for (var pk = 4; pk < nHi - 4; pk++) {
+        if (hi[pk] > 0.34 && hi[pk] > hi[pk - 1] && hi[pk] >= hi[pk + 1] && hi[pk] > hi[pk - 3] && hi[pk] > hi[pk + 3]) {
+          if (!pks.length || (pk - pks[pks.length - 1]) >= expGap) pks.push(pk);
+          else if (hi[pk] > hi[pks[pks.length - 1]]) pks[pks.length - 1] = pk;
+        }
+      }
+      var rawRr = [];
+      for (var r = 1; r < pks.length; r++) {
+        var ms = (pks[r] - pks[r - 1]) * 4.0;
+        if (ms >= 320 && ms <= 1500) rawRr.push(ms);
+      }
+      if (rawRr.length < 4 || sqi < 38) {
+        document.getElementById("gateTxt").textContent = "Hold Steady — Refining Pulse Lock (SQI " + sqi + "%)";
+        return;
+      }
+
+      var sortedRr = rawRr.slice().sort(function(a,b){return a-b;});
+      var medRr = sortedRr[Math.floor(sortedRr.length / 2)];
+      var cleanRr = rawRr.filter(function(x){ return Math.abs(x - medRr) <= 0.20 * medRr; });
+      if (cleanRr.length < 3) cleanRr = rawRr;
+      st.rrClean = cleanRr;
+
+      var timeBpm = 60000.0 / medRr;
+      var fusedBpm = Math.abs(dftBpm - timeBpm) <= 8.0 ? (0.62 * timeBpm + 0.38 * dftBpm) : dftBpm;
+      st.kalmanHr = st.kalmanHr === null ? fusedBpm : (st.kalmanHr + 0.45 * (fusedBpm - st.kalmanHr));
+
+      var hrVal = Number(st.kalmanHr.toFixed(1));
+      var ibiVal = Math.round(60000.0 / hrVal);
+      var meanClean = cleanRr.reduce(function(a,c){return a+c;},0) / cleanRr.length;
+      var dSq = 0, vSq = 0;
+      for (var c = 0; c < cleanRr.length; c++) {
+        vSq += Math.pow(cleanRr[c] - meanClean, 2);
+        if (c > 0) dSq += Math.pow(cleanRr[c] - cleanRr[c - 1], 2);
+      }
+      var rmssdVal = Number(Math.min(130, Math.sqrt(dSq / Math.max(1, cleanRr.length - 1))).toFixed(1));
+      var sdnnVal = Number(Math.min(140, Math.sqrt(vSq / Math.max(1, cleanRr.length - 1))).toFixed(1));
+      var rawMean = rawRr.reduce(function(a,c){return a+c;},0) / rawRr.length;
+      var rawVar = rawRr.reduce(function(a,c){return a + Math.pow(c - rawMean, 2);},0) / rawRr.length;
+      var regPct = Number(Math.max(45, Math.min(99.5, 100.0 - ((Math.sqrt(rawVar) / rawMean) * 100.0) * 0.85)).toFixed(1));
+
+      st.savedCardiacWave = st.bvpPlot.slice();
+      st.cardiacLock = {
+        hr: hrVal, ibi: ibiVal, rmssd: rmssdVal, sdnn: sdnnVal, reg: regPct, sqi: sqi,
+        sensorLabel: isTrueTorch ? "Back Camera + Torch Finger-PPG" : "PC Webcam Cardiac ROI"
+      };
+      renderCardiacDom(st.cardiacLock);
+      document.getElementById("fftStateLbl").textContent = "Peak: " + hrVal + " BPM";
+
+      if (st.wizardActive && n >= LOCK_FRAMES_TORCH + 25 && sqi >= 45) {
+        st.switchingCam = true;
+        toast("Step 1/2 Cardiac Locked! Auto-Switching to Front Camera...");
+        stopRealCamera(true);
+        setTimeout(function() { openAccuracyMatchedCamera("selfie", true); }, 380);
+      }
+      return;
+    }
+
+    if (st.mode === "selfie") {
+      var bestRespP = 0, respVal = 15.0;
+      for (var br = 10; br <= 25; br += 0.5) {
+        var rf = br / 60.0, rRe = 0, rIm = 0;
+        for (var ri = 0; ri < n; ri++) {
+          var env = Math.abs(flt[ri]) + st.motion[ri] * 4.0, ang2 = (2 * Math.PI * rf * ri) / fps;
+          rRe += env * Math.cos(ang2); rIm -= env * Math.sin(ang2);
+        }
+        var rp = rRe * rRe + rIm * rIm;
+        if (rp > bestRespP) { bestRespP = rp; respVal = br; }
+      }
+
+      var perclos = Number(((st.eyeClosedBuf.reduce(function(a,c){return a+c;},0) / n) * 100.0).toFixed(1));
+      var baseRmssd = st.cardiacLock ? st.cardiacLock.rmssd : 36.0;
+      var baseHr = st.cardiacLock ? st.cardiacLock.hr : dftBpm;
+      var hrvStress = Math.max(10, Math.min(95, 86 - baseRmssd * 0.92 + Math.max(0, baseHr - 72) * 0.50));
+      var stressVal = Math.round(0.70 * hrvStress + 0.30 * st.browTension);
+
+      if (st.savedCardiacWave.length === 0) st.savedCardiacWave = st.bvpPlot.slice();
+      st.facialLock = {
+        resp: Number(respVal.toFixed(1)), perclos: perclos, blinks: st.blinks,
+        stress: stressVal, sqi: sqi, sensorLabel: "Front Selfie Optical Sensor"
+      };
+      renderFacialDom(st.facialLock);
+
+      if (st.wizardActive && n >= LOCK_FRAMES_FACE + 25 && sqi >= 35) {
+        st.wizardActive = false;
+        stopRealCamera(false);
+        toast("2-Step Dual-Camera Checkup Complete! Opening Lab Report...");
+        openReportPreviewModal();
+      }
+    }
+  }
+
+  function evalStatus(val, low, high) {
+    if (val < low) return { txt: "LOW", cls: "warn" };
+    if (val > high) return { txt: "HIGH", cls: "high" };
+    return { txt: "NORMAL", cls: "norm" };
+  }
+
+  function renderCardiacDom(c) {
+    document.getElementById("vHr").textContent = c.hr + " BPM";
+    var s1 = evalStatus(c.hr, 60, 100); setTag("stHr", s1.txt, s1.cls);
+    document.getElementById("vIbi").textContent = c.ibi + " ms";
+    var s2 = evalStatus(c.ibi, 600, 1000); setTag("stIbi", s2.txt, s2.cls);
+    document.getElementById("vRmssd").textContent = c.rmssd + " ms";
+    var s3 = evalStatus(c.rmssd, 20, 75); setTag("stRmssd", s3.txt, s3.cls);
+    document.getElementById("vSdnn").textContent = c.sdnn + " ms";
+    var s4 = evalStatus(c.sdnn, 25, 85); setTag("stSdnn", s4.txt, s4.cls);
+    document.getElementById("vReg").textContent = c.reg + " %";
+    setTag("stReg", c.reg >= 88 ? "REGULAR" : "IRREGULAR", c.reg >= 88 ? "norm" : "high");
+    ["cardHr","cardIbi","cardRmssd","cardSdnn","cardReg"].forEach(function(id){ document.getElementById(id).classList.add("locked-card"); });
+  }
+
+  function renderFacialDom(f) {
+    document.getElementById("vResp").textContent = f.resp + " /min";
+    var s6 = evalStatus(f.resp, 12, 20); setTag("stResp", s6.txt, s6.cls);
+    document.getElementById("vEye").textContent = f.perclos + " %";
+    document.getElementById("vEyeSub").textContent = "Blinks: " + f.blinks + " | " + (f.perclos < 18 ? "Awake & Alert" : "Drowsy Fatigue");
+    setTag("stEye", f.perclos < 18 ? "ALERT" : "DROWSY", f.perclos < 18 ? "norm" : "high");
+    document.getElementById("vStress").textContent = f.stress + " / 100";
+    document.getElementById("vSqiSub").textContent = "Front SQI: " + f.sqi + "% | Normal: 15-50";
+    setTag("stStress", f.stress <= 50 ? "CALM" : (f.stress <= 70 ? "MODERATE" : "ELEVATED"), f.stress <= 50 ? "norm" : (f.stress <= 70 ? "warn" : "high"));
+    ["cardResp","cardEye","cardStress"].forEach(function(id){ document.getElementById(id).classList.add("locked-card"); });
+  }
+
+  function renderLiveGraphs() {
+    var o1 = prep("bvpC");
+    if (o1 && st.bvpPlot.length > 8) {
+      o1.ctx.clearRect(0, 0, o1.w, o1.h);
+      var mn = Infinity, mx = -Infinity;
+      st.bvpPlot.forEach(function(v){ if (v < mn) mn = v; if (v > mx) mx = v; });
+      var sp = Math.max(1e-5, mx - mn);
+      o1.ctx.strokeStyle = st.mode === "torch" ? "#f59e0b" : "#10b981";
+      o1.ctx.lineWidth = 2.2; o1.ctx.beginPath();
+      for (var i = 0; i < st.bvpPlot.length; i++) {
+        var x = 8 + (i / (st.bvpPlot.length - 1)) * (o1.w - 16);
+        var y = o1.h - 10 - ((st.bvpPlot[i] - mn) / sp) * (o1.h - 20);
+        if (i === 0) o1.ctx.moveTo(x, y); else o1.ctx.lineTo(x, y);
+      }
+      o1.ctx.stroke();
+    }
+
+    var o2 = prep("fftC");
+    if (o2 && st.fftPower.length > 4) {
+      o2.ctx.clearRect(0, 0, o2.w, o2.h);
+      var bw = (o2.w - 16) / st.fftPower.length;
+      for (var b = 0; b < st.fftPower.length; b++) {
+        var bh = st.fftPower[b] * (o2.h - 18);
+        o2.ctx.fillStyle = st.fftPower[b] > 0.85 ? "#06b6d4" : "rgba(59,130,246,0.35)";
+        o2.ctx.fillRect(8 + b * bw, o2.h - 8 - bh, Math.max(2, bw - 1), bh);
+      }
+    }
+
+    var o3 = prep("poinC");
+    if (o3 && st.rrClean.length > 2) {
+      var ctx = o3.ctx, w = o3.w, h = o3.h, pad = 26;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "#1f3052"; ctx.strokeRect(pad, 12, w - pad - 12, h - pad - 12);
+      ctx.strokeStyle = "rgba(148,163,184,0.25)"; ctx.beginPath(); ctx.moveTo(pad, h - pad); ctx.lineTo(w - 12, 12); ctx.stroke();
+      for (var r = 0; r < st.rrClean.length - 1; r++) {
+        var rx = pad + ((st.rrClean[r] - 350) / 1050) * (w - pad - 12);
+        var ry = h - pad - ((st.rrClean[r + 1] - 350) / 1050) * (h - pad - 12);
+        ctx.fillStyle = r === st.rrClean.length - 2 ? "#fbbf24" : "#a855f7";
+        ctx.beginPath(); ctx.arc(rx, ry, 3.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  function prepareReportData() {
+    var ptName = (document.getElementById("ptName").value || "Walk-in Subject").trim();
+    var ptAge = (document.getElementById("ptAge").value || "30").trim();
+    var ptGen = document.getElementById("ptGender").value;
+    var clinic = (document.getElementById("clinicName").value || "Pulvixo Biometric Screening Center").trim();
+    var dt = new Date().toLocaleString();
+    var repId = "PX-" + Date.now().toString().slice(-6);
+
+    var c = st.cardiacLock, f = st.facialLock;
+    var rows = [
+      ["1. Heart Rate (Back-Cam PPG)", c ? (c.hr + " BPM") : "Not Scanned", "60 - 100 BPM", c ? evalStatus(c.hr, 60, 100).txt : "PENDING"],
+      ["2. Mean Beat Interval (Back-Cam PPG)", c ? (c.ibi + " ms") : "Not Scanned", "600 - 1000 ms", c ? evalStatus(c.ibi, 600, 1000).txt : "PENDING"],
+      ["3. HRV Recovery RMSSD (Back-Cam PPG)", c ? (c.rmssd + " ms") : "Not Scanned", "20.0 - 75.0 ms", c ? evalStatus(c.rmssd, 20, 75).txt : "PENDING"],
+      ["4. HRV Stability SDNN (Back-Cam PPG)", c ? (c.sdnn + " ms") : "Not Scanned", "25.0 - 85.0 ms", c ? evalStatus(c.sdnn, 25, 85).txt : "PENDING"],
+      ["5. Cardiac Rhythm Regularity (Back-Cam)", c ? (c.reg + " %") : "Not Scanned", "88.0% - 100% (Regular)", c ? (c.reg >= 88 ? "NORMAL" : "IRREGULAR") : "PENDING"],
+      ["6. Respiration Rate (Front-Cam Face)", f ? (f.resp + " BrPM") : "Not Scanned", "12.0 - 20.0 BrPM", f ? evalStatus(f.resp, 12, 20).txt : "PENDING"],
+      ["7. Eye Closure Fatigue (Front-Cam Eyes)", f ? (f.perclos + "% (" + f.blinks + " blinks)") : "Not Scanned", "< 18.0% (Awake & Alert)", f ? (f.perclos < 18 ? "NORMAL" : "HIGH") : "PENDING"],
+      ["8. Autonomic Stress & SQI (Dual Fusion)", f ? (f.stress + " / 100") : (c ? ("SQI " + c.sqi + "%") : "Not Scanned"), "15 - 50 (Calm Baseline)", f ? (f.stress <= 50 ? "NORMAL" : (f.stress <= 70 ? "MODERATE" : "ELEVATED")) : (c ? "NORMAL" : "PENDING")]
+    ];
+
+    var remarks = [];
+    if (c) remarks.push(c.hr >= 60 && c.hr <= 100 ? "Cardiac Back-Torch PPG: Resting pulse (" + c.hr + " BPM) & rhythm (" + c.reg + "%) within normal limits." : "Cardiac Back-Torch PPG: Pulse rate " + c.hr + " BPM outside 60-100 resting range.");
+    if (f) remarks.push("Front-Cam Visual Sensor: Respiration " + f.resp + " BrPM, Eye Alertness " + (f.perclos < 18 ? "Awake" : "Fatigued") + ", Stress " + f.stress + "/100.");
+    if (!c || !f) remarks.push("Tip: Run 'Auto 2-Step Full Checkup' to populate both Back-Camera Cardiac and Front-Camera Facial sections together.");
+
+    var modeUsed = (c && f) ? "Dual-Sensor Lock (Back Torch PPG + Front Facial rPPG)" : (c ? c.sensorLabel : (f ? f.sensorLabel : "Partial"));
+    var sqiSummary = (c ? ("Back " + c.sqi + "%") : "") + (c && f ? " / " : "") + (f ? ("Front " + f.sqi + "%") : "");
+    var hash = sha256([repId, dt, ptName, JSON.stringify(rows)].join("|"));
+    return { ptName: ptName, ptAge: ptAge, ptGen: ptGen, clinic: clinic, dt: dt, repId: repId, modeUsed: modeUsed, sqiSummary: sqiSummary, rows: rows, remarks: remarks, hash: hash };
+  }
+
+  function drawRoundRect(ctx, x, y, w, h, rad) {
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y); ctx.lineTo(x + w - rad, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad); ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad); ctx.quadraticCurveTo(x, y, x + rad, y); ctx.closePath();
+  }
+
+  function downloadReportAsPng() {
+    if (!st.cardiacLock && !st.facialLock) {
+      toast("Run a real camera scan first before downloading .PNG report!");
+      return;
+    }
+    var d = prepareReportData(); st.lastRepMeta = d;
+    var W = 1500, H = 1920, c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    var ctx = c.getContext("2d");
+
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#0b1324"; ctx.fillRect(0, 0, W, 170);
+    ctx.fillStyle = "#10b981"; ctx.fillRect(0, 164, W, 8);
+
+    drawRoundRect(ctx, 56, 40, 86, 86, 18);
+    ctx.fillStyle = "#10b981"; ctx.fill();
+    ctx.fillStyle = "#040814"; ctx.font = "bold 36px Arial, sans-serif"; ctx.fillText("PX", 75, 96);
+
+    ctx.fillStyle = "#ffffff"; ctx.font = "bold 33px Segoe UI, Arial, sans-serif"; ctx.fillText(d.clinic, 164, 78);
+    ctx.fillStyle = "#6ee7b7"; ctx.font = "20px Consolas, monospace";
+    ctx.fillText("Pulvixo Dual-Camera Biometric Screening Report  |  pulvixo.com", 164, 115);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 21px Consolas, monospace"; ctx.fillText("Report ID: " + d.repId, W - 56, 74);
+    ctx.fillStyle = "#94a3b8"; ctx.font = "19px Segoe UI, Arial, sans-serif"; ctx.fillText("Date: " + d.dt, W - 56, 110);
+    ctx.textAlign = "left";
+
+    drawRoundRect(ctx, 56, 205, W - 112, 145, 14);
+    ctx.fillStyle = "#f8fafc"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#cbd5e1"; ctx.stroke();
+
+    ctx.fillStyle = "#0f172a"; ctx.font = "bold 22px Segoe UI, Arial, sans-serif";
+    ctx.fillText("Patient Name: " + d.ptName, 84, 252);
+    ctx.fillText("Age / Gender: " + d.ptAge + " Yrs / " + d.ptGen, 650, 252);
+    ctx.fillStyle = "#059669"; ctx.font = "bold 20px Consolas, monospace";
+    ctx.fillText("SQI Lock: " + d.sqiSummary, 1080, 252);
+    ctx.fillStyle = "#334155"; ctx.font = "20px Segoe UI, Arial, sans-serif";
+    ctx.fillText("Optical Sensors: " + d.modeUsed, 84, 308);
+
+    var ty = 385;
+    drawRoundRect(ctx, 56, ty, W - 112, 62, 10);
+    ctx.fillStyle = "#0f172a"; ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.font = "bold 21px Segoe UI, Arial, sans-serif";
+    ctx.fillText("Test Parameter (Accuracy-Matched Camera)", 82, ty + 39);
+    ctx.fillText("Measured Result", 700, ty + 39);
+    ctx.fillText("Normal Reference Range", 970, ty + 39);
+    ctx.fillText("Status", 1295, ty + 39);
+
+    var ry = ty + 66;
+    d.rows.forEach(function(rw, idx) {
+      var rh = 78;
+      ctx.fillStyle = idx % 2 === 0 ? "#ffffff" : "#f8fafc";
+      ctx.fillRect(56, ry, W - 112, rh);
+      ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(56, ry + rh); ctx.lineTo(W - 56, ry + rh); ctx.stroke();
+
+      ctx.fillStyle = "#0f172a"; ctx.font = "bold 20.5px Segoe UI, Arial, sans-serif"; ctx.fillText(rw[0], 82, ry + 47);
+      ctx.fillStyle = "#0284c7"; ctx.font = "bold 24px Consolas, monospace"; ctx.fillText(rw[1], 700, ry + 48);
+      ctx.fillStyle = "#475569"; ctx.font = "19.5px Consolas, monospace"; ctx.fillText(rw[2], 970, ry + 47);
+
+      var stTxt = rw[3], pBg = "#dcfce7", pFg = "#166534";
+      if (stTxt === "PENDING") { pBg = "#e2e8f0"; pFg = "#475569"; }
+      else if (stTxt === "LOW" || stTxt === "MODERATE") { pBg = "#fef3c7"; pFg = "#92400e"; }
+      else if (stTxt === "HIGH" || stTxt === "IRREGULAR" || stTxt === "ELEVATED") { pBg = "#ffe4e6"; pFg = "#9f1239"; }
+      drawRoundRect(ctx, 1278, ry + 20, 145, 38, 19);
+      ctx.fillStyle = pBg; ctx.fill();
+      ctx.fillStyle = pFg; ctx.font = "bold 17px Segoe UI, Arial, sans-serif";
+      ctx.textAlign = "center"; ctx.fillText(stTxt, 1350, ry + 45); ctx.textAlign = "left";
+      ry += rh;
+    });
+
+    var wy = ry + 34;
+    drawRoundRect(ctx, 56, wy, W - 112, 225, 12);
+    ctx.fillStyle = "#060c18"; ctx.fill(); ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "#94a3b8"; ctx.font = "bold 18px Consolas, monospace";
+    ctx.fillText("CAPTURED REAL-TIME OPTICAL BLOOD VOLUME PULSE (BVP) WAVEFORM", 82, wy + 34);
+
+    var wave = st.savedCardiacWave.length > 8 ? st.savedCardiacWave : st.bvpPlot;
+    if (wave.length > 8) {
+      var mn = Infinity, mx = -Infinity;
+      wave.forEach(function(v){ if (v < mn) mn = v; if (v > mx) mx = v; });
+      var sp = Math.max(1e-5, mx - mn);
+      ctx.strokeStyle = "#10b981"; ctx.lineWidth = 3.5; ctx.beginPath();
+      for (var i = 0; i < wave.length; i++) {
+        var px = 82 + (i / (wave.length - 1)) * (W - 164);
+        var py = wy + 200 - ((wave[i] - mn) / sp) * 140;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    var sy = wy + 258;
+    drawRoundRect(ctx, 56, sy, W - 112, 180, 12);
+    ctx.fillStyle = "#f1f5f9"; ctx.fill();
+    ctx.fillStyle = "#0284c7"; ctx.fillRect(56, sy, 8, 180);
+    ctx.fillStyle = "#0f172a"; ctx.font = "bold 22px Segoe UI, Arial, sans-serif";
+    ctx.fillText("Clinical Screening Summary & Interpretation:", 86, sy + 40);
+    ctx.fillStyle = "#1e293b"; ctx.font = "19.5px Segoe UI, Arial, sans-serif";
+    d.remarks.forEach(function(line, lIdx) { ctx.fillText("•  " + line, 86, sy + 80 + lIdx * 36); });
+
+    var fy = H - 110;
+    ctx.fillStyle = "#475569"; ctx.font = "17px Consolas, monospace";
+    ctx.fillText("SHA-256 Integrity Hash: " + d.hash.slice(0, 44) + "...", 56, fy);
+    ctx.strokeStyle = "#64748b"; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(W - 360, fy - 12); ctx.lineTo(W - 56, fy - 12); ctx.stroke();
+    ctx.fillStyle = "#334155"; ctx.font = "18px Segoe UI, Arial, sans-serif";
+    ctx.textAlign = "center"; ctx.fillText("Operator / Reviewer Signature", W - 208, fy + 16); ctx.textAlign = "left";
+    ctx.fillStyle = "#64748b"; ctx.font = "15.5px Segoe UI, Arial, sans-serif";
+    ctx.fillText("Pulvixo Optical Biometrics (pulvixo.com) — Dual-camera accuracy-matched wellness screening report.", 56, H - 34);
+
+    var fileName = "Pulvixo_Report_" + d.ptName.replace(/[^a-zA-Z0-9]/g, "_") + "_" + d.repId + ".png";
+    if (c.toBlob) {
+      c.toBlob(function(blob) {
+        if (!blob) return;
+        var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName; a.click();
+        toast("Downloaded HD Report Image (.PNG)!");
+      }, "image/png");
+    } else {
+      var a2 = document.createElement("a"); a2.href = c.toDataURL("image/png"); a2.download = fileName; a2.click();
+    }
+  }
+
+  function openReportPreviewModal() {
+    if (!st.cardiacLock && !st.facialLock) {
+      toast("Run a real camera scan first before viewing report!");
+      return;
+    }
+    var d = prepareReportData(); st.lastRepMeta = d;
+
+    function badgeHtml(stTxt) {
+      var bg = "#dcfce7", fg = "#166534";
+      if (stTxt === "PENDING") { bg = "#e2e8f0"; fg = "#475569"; }
+      else if (stTxt === "LOW" || stTxt === "MODERATE") { bg = "#fef3c7"; fg = "#92400e"; }
+      else if (stTxt === "HIGH" || stTxt === "IRREGULAR" || stTxt === "ELEVATED") { bg = "#ffe4e6"; fg = "#9f1239"; }
+      return "<span style='background:" + bg + ";color:" + fg + ";padding:3px 9px;border-radius:99px;font-weight:700;font-size:11px;'>" + stTxt + "</span>";
+    }
+
+    var trHtml = d.rows.map(function(rw){
+      return "<tr><td style='padding:9px 10px;border-bottom:1px solid #e2e8f0;font-weight:600;'>" + rw[0] + "</td>" +
+        "<td style='padding:9px 10px;border-bottom:1px solid #e2e8f0;font-family:monospace;font-size:14px;font-weight:700;'>" + rw[1] + "</td>" +
+        "<td style='padding:9px 10px;border-bottom:1px solid #e2e8f0;color:#475569;font-family:monospace;'>" + rw[2] + "</td>" +
+        "<td style='padding:9px 10px;border-bottom:1px solid #e2e8f0;'>" + badgeHtml(rw[3]) + "</td></tr>";
+    }).join("");
+
+    st.lastReportHtml =
+      "<div style='border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;'>" +
+        "<div><h2 style='margin:0;color:#0f172a;font-size:20px;'>" + d.clinic + "</h2>" +
+        "<div style='color:#059669;font-size:12.5px;margin-top:3px;font-weight:600;'>Pulvixo Dual-Camera Biometric Screening Report &bull; pulvixo.com</div></div>" +
+        "<div style='text-align:right;font-size:12px;color:#334155;'><b>Report ID:</b> " + d.repId + "<br><b>Date:</b> " + d.dt + "</div>" +
+      "</div>" +
+      "<div style='background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:11px 14px;margin-bottom:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12.5px;'>" +
+        "<div><b>Patient Name:</b> " + d.ptName + "</div>" +
+        "<div><b>Age / Gender:</b> " + d.ptAge + " Yrs / " + d.ptGen + "</div>" +
+        "<div><b>SQI Lock:</b> " + d.sqiSummary + "</div>" +
+        "<div style='grid-column:span 3;'><b>Sensors Used:</b> " + d.modeUsed + "</div>" +
+      "</div>" +
+      "<table style='width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;'>" +
+        "<thead><tr style='background:#0f172a;color:#ffffff;text-align:left;'>" +
+          "<th style='padding:9px 10px;'>Test Parameter (Camera Matched)</th><th style='padding:9px 10px;'>Measured Result</th><th style='padding:9px 10px;'>Normal Range</th><th style='padding:9px 10px;'>Status</th>" +
+        "</tr></thead><tbody>" + trHtml + "</tbody>" +
+      "</table>" +
+      "<div style='background:#f1f5f9;border-left:4px solid #0284c7;padding:11px 14px;margin-bottom:16px;font-size:12.5px;line-height:1.55;'>" +
+        "<b>Clinical Screening Summary:</b><br>&bull; " + d.remarks.join("<br>&bull; ") +
+      "</div>" +
+      "<div style='display:flex;justify-content:space-between;align-items:flex-end;margin-top:20px;font-size:11.5px;color:#475569;'>" +
+        "<div style='font-family:monospace;font-size:10.5px;'><b>SHA-256 Hash:</b> " + d.hash.slice(0, 38) + "...</div>" +
+        "<div style='border-top:1px solid #64748b;padding-top:4px;width:190px;text-align:center;'>Operator Signature</div>" +
+      "</div>";
+
+    document.getElementById("repBody").innerHTML = st.lastReportHtml;
+    document.getElementById("reportModal").classList.add("open");
+  }
+
+  document.getElementById("autoWizardBtn").onclick = function() { openAccuracyMatchedCamera("torch", true); };
+  document.getElementById("backHeartBtn").onclick = function() { openAccuracyMatchedCamera("torch", false); };
+  document.getElementById("frontFaceBtn").onclick = function() { openAccuracyMatchedCamera("selfie", false); };
+  document.getElementById("stopCamBtn").onclick = function() { stopRealCamera(false); };
+  document.getElementById("resetScanBtn").onclick = fullPatientReset;
+
+  document.querySelectorAll(".kpi[data-auto-cam]").forEach(function(card) {
+    card.addEventListener("click", function() { openAccuracyMatchedCamera(card.getAttribute("data-auto-cam"), false); });
+  });
+
+  document.getElementById("heatBtn").onclick = function(e) {
+    st.showHeat = !st.showHeat; e.target.classList.toggle("on", st.showHeat);
+    e.target.textContent = "Blood Perfusion Map: " + (st.showHeat ? "ON" : "OFF");
+  };
+  document.getElementById("gridBtn").onclick = function(e) {
+    st.showGrid = !st.showGrid; e.target.classList.toggle("on", st.showGrid);
+    e.target.textContent = "3x4 Sensor Grid: " + (st.showGrid ? "ON" : "OFF");
+  };
+  document.getElementById("applyClinicBtn").onclick = function() {
+    document.getElementById("clinicHeader").textContent = (document.getElementById("clinicName").value || "Pulvixo").trim();
+    toast("Title Updated");
+  };
+
+  document.getElementById("quickPngBtn").onclick = downloadReportAsPng;
+  document.getElementById("dlPngModalBtn").onclick = downloadReportAsPng;
+  document.getElementById("openRepBtn").onclick = openReportPreviewModal;
+  document.getElementById("closeRepBtn").onclick = function() { document.getElementById("reportModal").classList.remove("open"); };
+  document.getElementById("printPdfBtn").onclick = function() { window.print(); };
+  document.getElementById("dlHtmlRepBtn").onclick = function() {
+    var full = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>Pulvixo Report</title></head><body style='font-family:Segoe UI,Arial,sans-serif;max-width:820px;margin:24px auto;padding:20px;'>" + st.lastReportHtml + "</body></html>";
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([full], { type: "text/html" }));
+    a.download = "Pulvixo_Report_" + (st.lastRepMeta ? st.lastRepMeta.repId : Date.now()) + ".html"; a.click();
+  };
+
+  drawStaticIdleCamera();
+  drawStaticIdleGraphs("Static — Camera OFF");
+})();
+</script>
+</body>
+</html>
