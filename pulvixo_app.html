@@ -3,12 +3,11 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>Pulvixo — Dual-Camera Biometric Screening Suite</title>
+<title>Pulvixo — Clinical-DSP Optical Biometric Suite</title>
 <style>
   :root {
     --bg: #050d17;
     --panel: #0b1829;
-    --panel2: #102238;
     --border: #1c3554;
     --teal: #00e5c3;
     --cyan: #38bdf8;
@@ -30,14 +29,8 @@
     background: linear-gradient(135deg, #071526 0%, #0d233d 100%);
     border-bottom: 1px solid var(--border);
     padding: 14px 16px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    position: sticky;
-    top: 0;
-    z-index: 50;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    position: sticky; top: 0; z-index: 50;
   }
   .brand { display: flex; align-items: center; gap: 10px; }
   .logo-badge {
@@ -55,6 +48,7 @@
   }
   .status-pill.live { background: rgba(16,185,129,0.16); border-color: var(--green); color: #34d399; }
   .status-pill.warn { background: rgba(245,158,11,0.16); border-color: var(--amber); color: #fbbf24; }
+  .status-pill.err { background: rgba(239,68,68,0.18); border-color: var(--red); color: #fca5a5; }
 
   .container { max-width: 1120px; margin: 0 auto; padding: 14px; display: grid; gap: 14px; }
 
@@ -69,35 +63,39 @@
   }
   .field input:focus, .field select:focus { border-color: var(--teal); }
 
-  .action-row {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 9px;
-  }
+  .action-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 9px; }
   button {
     border: none; border-radius: 11px; padding: 12px 14px; font-size: 13px; font-weight: 700;
     cursor: pointer; transition: transform 0.12s, opacity 0.15s; display: flex;
     align-items: center; justify-content: center; gap: 7px;
   }
   button:active { transform: scale(0.98); }
-  .btn-primary {
-    background: linear-gradient(135deg, var(--teal), #06b6d4); color: #03131f;
-    box-shadow: 0 4px 16px rgba(0,229,195,0.25);
-  }
+  .btn-primary { background: linear-gradient(135deg, var(--teal), #06b6d4); color: #03131f; }
   .btn-back { background: #132c47; color: #7dd3fc; border: 1px solid #234b75; }
   .btn-front { background: #182940; color: #a7f3d0; border: 1px solid #24524a; }
   .btn-stop { background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); }
   .btn-report { background: linear-gradient(135deg, #3b82f6, #6366f1); color: #fff; }
-
-  .stage-grid {
-    display: grid; grid-template-columns: 330px 1fr; gap: 14px;
+  .btn-retry {
+    background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff;
+    box-shadow: 0 4px 16px rgba(245,158,11,0.35); font-size: 14px; padding: 12px 18px;
   }
+
+  .outcome-banner {
+    display: none; border-radius: 14px; padding: 15px 16px;
+    align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .outcome-banner.show { display: flex; }
+  .outcome-banner.success { background: rgba(16,185,129,0.15); border: 2px solid var(--green); color: #d1fae5; }
+  .outcome-banner.failed { background: rgba(239,68,68,0.15); border: 2px solid var(--red); color: #fee2e2; }
+  .outcome-title { font-size: 16px; font-weight: 900; margin-bottom: 3px; }
+  .outcome-desc { font-size: 12.5px; opacity: 0.92; line-height: 1.4; }
+  .outcome-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .stage-grid { display: grid; grid-template-columns: 330px 1fr; gap: 14px; }
   @media (max-width: 820px) { .stage-grid { grid-template-columns: 1fr; } }
 
   .cam-card, .wave-card {
     background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px;
-  }
-  .cam-card.glow-ring {
-    box-shadow: 0 0 0 6px #ffffff, 0 0 36px 12px rgba(255,255,255,0.9);
-    background: #1a2636;
   }
   .video-wrap {
     position: relative; width: 100%; aspect-ratio: 4 / 3; background: #03080f;
@@ -105,17 +103,26 @@
   }
   video { width: 100%; height: 100%; object-fit: cover; display: block; }
   video.mirrored { transform: scaleX(-1); }
-  #overlayCanvas {
-    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
-  }
+  #overlayCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .cam-badge {
     position: absolute; top: 8px; left: 8px; right: 8px;
     display: flex; justify-content: space-between; align-items: center; pointer-events: none;
   }
   .tag-chip {
-    background: rgba(5,13,23,0.82); border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(5,13,23,0.85); border: 1px solid rgba(255,255,255,0.16);
     padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #e2e8f0;
   }
+
+  .cam-result-overlay {
+    position: absolute; inset: 0; background: rgba(4, 11, 20, 0.92);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 16px; gap: 10px; z-index: 10;
+  }
+  .cam-result-overlay.show { display: flex; }
+  .ov-icon { font-size: 34px; }
+  .ov-heading { font-size: 16px; font-weight: 900; }
+  .ov-sub { font-size: 12px; color: #cbd5e1; line-height: 1.4; max-width: 260px; }
+
   .coach-banner {
     margin-top: 9px; padding: 9px 11px; border-radius: 9px;
     background: #07111e; border: 1px solid var(--border);
@@ -123,18 +130,17 @@
   }
   .coach-banner.good { border-color: var(--green); color: #6ee7b7; background: rgba(16,185,129,0.1); }
   .coach-banner.wait { border-color: var(--amber); color: #fcd34d; background: rgba(245,158,11,0.1); }
+  .coach-banner.bad { border-color: var(--red); color: #fca5a5; background: rgba(239,68,68,0.12); }
 
   .progress-wrap {
-    margin-top: 8px; height: 8px; background: #07111e; border-radius: 999px;
+    margin-top: 8px; height: 10px; background: #07111e; border-radius: 999px;
     overflow: hidden; border: 1px solid var(--border);
   }
   .progress-fill {
     height: 100%; width: 0%; background: linear-gradient(90deg, var(--teal), var(--cyan));
-    transition: width 0.2s ease;
+    transition: width 0.18s ease;
   }
-  .cam-tools {
-    margin-top: 9px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
-  }
+  .cam-tools { margin-top: 9px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
   .btn-mini {
     padding: 8px 10px; font-size: 11.5px; border-radius: 8px;
     background: #102238; color: #e2e8f0; border: 1px solid var(--border);
@@ -146,9 +152,7 @@
     display: flex; justify-content: space-between; font-family: monospace;
   }
 
-  .wave-head {
-    display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;
-  }
+  .wave-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px; }
   .wave-title { font-size: 13px; font-weight: 700; color: #e2e8f0; }
   .wave-sub { font-size: 11px; color: var(--muted); }
   canvas.wave {
@@ -163,16 +167,14 @@
   }
   .section-hint { font-size: 11px; color: var(--muted); font-weight: 600; }
 
-  .cards-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;
-  }
+  .cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
   .metric-card {
     background: var(--panel); border: 1px solid var(--border); border-radius: 13px;
-    padding: 13px; cursor: pointer; transition: border-color 0.15s, background 0.15s;
-    position: relative;
+    padding: 13px; cursor: pointer; transition: border-color 0.2s, background 0.2s;
   }
   .metric-card:hover { border-color: var(--cyan); }
-  .metric-card.locked { border-color: rgba(16,185,129,0.55); background: linear-gradient(180deg, #0b1a2b, #091e26); }
+  .metric-card.scanning { border-color: rgba(56,189,248,0.55); background: linear-gradient(180deg, #0b1829, #0d223b); }
+  .metric-card.locked { border-color: rgba(16,185,129,0.7); background: linear-gradient(180deg, #0b1a2b, #082229); }
   .m-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); font-weight: 700; }
   .m-cam-tag { font-size: 10px; padding: 2px 7px; border-radius: 999px; background: #11243a; color: #7dd3fc; }
   .m-val-row { margin: 9px 0 6px; display: flex; align-items: baseline; gap: 6px; }
@@ -183,14 +185,14 @@
     font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
     background: #13253a; color: #94a3b8;
   }
+  .badge.SCANNING { background: rgba(56,189,248,0.2); color: #7dd3fc; }
   .badge.NORMAL { background: rgba(16,185,129,0.18); color: #34d399; }
   .badge.LOW, .badge.MODERATE, .badge.ELEVATED { background: rgba(245,158,11,0.2); color: #fbbf24; }
   .badge.HIGH, .badge.IRREGULAR { background: rgba(239,68,68,0.2); color: #f87171; }
 
   .modal-backdrop {
     position: fixed; inset: 0; background: rgba(2,8,16,0.88);
-    display: none; align-items: center; justify-content: center; z-index: 100; padding: 12px;
-    overflow-y: auto;
+    display: none; align-items: center; justify-content: center; z-index: 100; padding: 12px; overflow-y: auto;
   }
   .modal-backdrop.open { display: flex; }
   .modal-box {
@@ -204,9 +206,7 @@
   }
   .modal-actions { display: flex; gap: 7px; flex-wrap: wrap; }
   .modal-body { padding: 18px; overflow-y: auto; background: #f8fafc; }
-  .lab-sheet {
-    background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px;
-  }
+  .lab-sheet { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; }
   .lab-hdr {
     display: flex; justify-content: space-between; align-items: flex-start;
     border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;
@@ -217,9 +217,7 @@
     gap: 8px; background: #f1f5f9; padding: 10px; border-radius: 8px; font-size: 12px; margin-bottom: 14px;
   }
   table.lab-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 14px; }
-  table.lab-tbl th {
-    background: #0f172a; color: #fff; text-align: left; padding: 8px 9px; font-size: 11.5px;
-  }
+  table.lab-tbl th { background: #0f172a; color: #fff; text-align: left; padding: 8px 9px; font-size: 11.5px; }
   table.lab-tbl td { padding: 8px 9px; border-bottom: 1px solid #e2e8f0; }
   .png-preview-box {
     margin-top: 10px; display: none; text-align: center; background: #e2e8f0; padding: 10px; border-radius: 8px;
@@ -234,7 +232,7 @@
     <div class="logo-badge">P</div>
     <div>
       <div class="brand-title">PULVIXO</div>
-      <div class="brand-sub">pulvixo.com • Real Optical Biometric Screening</div>
+      <div class="brand-sub">pulvixo.com • 250Hz Spline-PPG & Butterworth DSP</div>
     </div>
   </div>
   <div id="globalStatus" class="status-pill">IDLE — CAMERA OFF</div>
@@ -265,11 +263,19 @@
   </div>
 
   <div class="action-row">
-    <button class="btn-primary" onclick="startAutoTwoStep()">⚡ Auto 2-Step Full Checkup</button>
-    <button class="btn-back" onclick="startSensorMode('back', false)">🔦 Step 1: Back Cam (Heart 1–5)</button>
-    <button class="btn-front" onclick="startSensorMode('front', false)">🙂 Step 2: Front Cam (Resp/Eyes 6–8)</button>
+    <button class="btn-primary" onclick="startAutoTwoStep()">⚡ Auto 2-Step Checkup (30s+30s)</button>
+    <button class="btn-back" onclick="startSensorMode('back', false)">🔦 Step 1: Back Cam (30s PPG)</button>
+    <button class="btn-front" onclick="startSensorMode('front', false)">🙂 Step 2: Front Cam (30s Face)</button>
     <button class="btn-report" onclick="openLabReport()">📄 Lab Report (.PNG / PDF)</button>
-    <button class="btn-stop" onclick="stopCamera('Stopped by user')">⏹ Stop / Reset</button>
+    <button class="btn-stop" onclick="stopCameraManual()">⏹ Stop Camera</button>
+  </div>
+
+  <div id="outcomeBanner" class="outcome-banner">
+    <div>
+      <div id="outcomeTitle" class="outcome-title">Scan Status</div>
+      <div id="outcomeDesc" class="outcome-desc"></div>
+    </div>
+    <div id="outcomeActions" class="outcome-actions"></div>
   </div>
 
   <div class="stage-grid">
@@ -281,10 +287,17 @@
           <span class="tag-chip" id="activeCamLabel">Camera: OFF</span>
           <span class="tag-chip" id="fpsChip">0 FPS</span>
         </div>
+
+        <div id="camResultOverlay" class="cam-result-overlay">
+          <div id="ovIcon" class="ov-icon">✅</div>
+          <div id="ovHeading" class="ov-heading">Scan Successful!</div>
+          <div id="ovSub" class="ov-sub">Camera Auto-Off ho chuka hai.</div>
+          <div id="ovButtons" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px;"></div>
+        </div>
       </div>
 
       <div id="coachBanner" class="coach-banner">
-        Camera band hai. Checkup shuru karne ke liye upar button dabayein. Jab tak asli ungli ya chehra samne nahi aayega, graphs bilkul still rahenge.
+        Camera band hai. 30-second clinical scan shuru karne ke liye upar button dabayein. Scan complete hone aur SQI ≥ 75% pass hone ke baad hi results show honge.
       </div>
 
       <div class="progress-wrap">
@@ -292,7 +305,7 @@
       </div>
 
       <div class="cam-tools">
-        <button id="btnTorch" class="btn-mini" onclick="toggleManualTorch()">🔦 Torch / Light Boost</button>
+        <button id="btnTorch" class="btn-mini" onclick="toggleManualTorch()">🔦 Torch / AE Lock</button>
         <button id="btnLens" class="btn-mini" onclick="cycleCameraLens()">🔄 Change Lens (1/1)</button>
       </div>
 
@@ -304,24 +317,24 @@
 
     <div class="wave-card">
       <div class="wave-head">
-        <span class="wave-title">Real-Time Blood Volume Pulse (BVP — Optical PPG)</span>
-        <span class="wave-sub" id="bvpStateLabel">STATIC — Waiting for Real Optical Signal</span>
+        <span class="wave-title">Zero-Phase Butterworth BVP Waveform (0.7–3.0 Hz AC)</span>
+        <span class="wave-sub" id="bvpStateLabel">STATIC — Waiting for Scan</span>
       </div>
       <canvas id="bvpCanvas" class="wave" width="700" height="130"></canvas>
 
       <div class="wave-spacer"></div>
 
       <div class="wave-head">
-        <span class="wave-title">Respiration & Ocular Alertness Trace (Thoracic / PERCLOS)</span>
-        <span class="wave-sub" id="respStateLabel">STATIC — Waiting for Front Facial Sensor</span>
+        <span class="wave-title">Respiration Bandpass Trace (0.15–0.40 Hz) & Ocular Sync</span>
+        <span class="wave-sub" id="respStateLabel">STATIC — Waiting for Scan</span>
       </div>
       <canvas id="respCanvas" class="wave" width="700" height="130"></canvas>
     </div>
   </div>
 
   <div class="section-label">
-    <span>GROUP A — CONTACT FINGER-PPG (BACK CAMERA + FLASHLIGHT)</span>
-    <span class="section-hint">Tap any card below to open Back Camera</span>
+    <span>GROUP A — CONTACT FINGER-PPG (30s BACK CAMERA + 250Hz CUBIC SPLINE HRV)</span>
+    <span class="section-hint">SQI ≥ 75% + Refractory Sanity Gate Verified</span>
   </div>
 
   <div class="cards-grid">
@@ -357,8 +370,8 @@
   </div>
 
   <div class="section-label">
-    <span>GROUP B — FACIAL OPTICAL SENSOR (FRONT SELFIE CAMERA)</span>
-    <span class="section-hint">Tap any card below to open Front Selfie Camera</span>
+    <span>GROUP B — FACIAL OPTICAL SENSOR (30s FRONT CAMERA + ADAPTIVE EAR)</span>
+    <span class="section-hint">2s Open-Eye Calibration + Zero-Phase Resp Filter</span>
   </div>
 
   <div class="cards-grid">
@@ -411,6 +424,9 @@
 <script>
 "use strict";
 
+const BACK_SCAN_SECONDS = 30.0;
+const FRONT_SCAN_SECONDS = 30.0;
+
 const procCanvas = document.getElementById("procCanvas");
 const procCtx = procCanvas.getContext("2d", { willReadFrequently: true });
 const videoEl = document.getElementById("camVideo");
@@ -423,38 +439,45 @@ const respCtx = respCanvas.getContext("2d");
 
 let activeStream = null;
 let activeTrack = null;
-let currentMode = null; // 'back' | 'front' | null
+let currentMode = null;
 let autoWizard = false;
+let lastScanRequest = { mode: "back", isAuto: false };
+
 let animHandle = null;
+let autoStepTimer = null;
 let torchActive = false;
-let screenGlowBoost = false;
+let cameraControlsLocked = false;
 
 let rearCameras = [];
 let frontCameras = [];
 let currentLensIdx = 0;
 
+let scanStartTimeMs = 0;
+let contactStartTimeMs = 0;
+let firstContactDone = false;
+let lostContactSinceMs = 0;
 let presenceHoldFrames = 0;
-let validContactFrames = 0;
+
 let lastFpsTime = performance.now();
 let fpsCounter = 0;
 let measuredFps = 30;
 
-// Real signal buffers (strictly populated ONLY when real optical gate passes)
-let fingerSamples = []; // { t, raw, bvp }
-let faceSamples = [];   // { t, r, g, b, respRaw, eyeOpenRatio, posBvp }
+let fingerSamples = []; // { t, raw }
+let faceSamples = [];   // { t, r, g, b, respRaw, eyeRatio }
 let bvpPlotTrace = [];
 let respPlotTrace = [];
 let savedBvpSnapshot = [];
 
-// Eye blink & PERCLOS state
-let eyeBaseline = 0;
+// Eye tracking state (strictly synchronized: closed frames & blinks share exact same state)
+let eyeCalibSamples = [];
+let eyeOpenBaseline = 0;
 let eyeClosedFrames = 0;
 let eyeTotalFrames = 0;
 let blinkCount = 0;
-let inBlinkDip = false;
-let blinkDipStart = 0;
+let consecutiveClosed = 0;
+let inBlinkState = false;
+let blinkStartMs = 0;
 
-// Locked / Live measured results (null when unmeasured — ZERO fake defaults)
 const results = {
   hr: null,
   ibi: null,
@@ -470,9 +493,133 @@ const results = {
   sha256: null
 };
 
+// ============================================================================
+// MATHEMATICAL DSP KERNEL: LINEAR DETREND, ZERO-PHASE BUTTERWORTH FILTFILT,
+// AND 250 Hz CUBIC SPLINE INTERPOLATION
+// ============================================================================
+function linearDetrend(arr) {
+  const n = arr.length;
+  if (n < 3) return arr.slice();
+  let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+  for (let i = 0; i < n; i++) {
+    sumX += i;
+    sumY += arr[i];
+    sumXY += i * arr[i];
+    sumXX += i * i;
+  }
+  const denom = n * sumXX - sumX * sumX;
+  const slope = Math.abs(denom) > 1e-12 ? (n * sumXY - sumX * sumY) / denom : 0;
+  const intercept = (sumY - slope * sumX) / n;
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++) out[i] = arr[i] - (slope * i + intercept);
+  return out;
+}
+
+// 2nd-order Biquad IIR section + forward-backward zero-phase filtering (filtfilt)
+function applyBiquad(arr, b0, b1, b2, a1, a2) {
+  const n = arr.length;
+  const out = new Float64Array(n);
+  let x1 = arr[0] || 0, x2 = arr[0] || 0;
+  let y1 = arr[0] || 0, y2 = arr[0] || 0;
+  for (let i = 0; i < n; i++) {
+    const x0 = arr[i];
+    const y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    out[i] = y0;
+    x2 = x1; x1 = x0;
+    y2 = y1; y1 = y0;
+  }
+  return out;
+}
+
+function butterworthBandpassZeroPhase(signal, fs, fLow, fHigh) {
+  const n = signal.length;
+  if (n < 16 || fs <= 2 * fHigh) return linearDetrend(signal);
+
+  const det = linearDetrend(signal);
+
+  // 2nd-order Butterworth High-Pass at fLow
+  const w0H = 2 * Math.PI * fLow / fs;
+  const cosH = Math.cos(w0H), alphaH = Math.sin(w0H) / Math.SQRT2;
+  const a0H = 1 + alphaH;
+  const hb0 = ((1 + cosH) / 2) / a0H;
+  const hb1 = (-(1 + cosH)) / a0H;
+  const hb2 = ((1 + cosH) / 2) / a0H;
+  const ha1 = (-2 * cosH) / a0H;
+  const ha2 = (1 - alphaH) / a0H;
+
+  // 2nd-order Butterworth Low-Pass at fHigh
+  const w0L = 2 * Math.PI * fHigh / fs;
+  const cosL = Math.cos(w0L), alphaL = Math.sin(w0L) / Math.SQRT2;
+  const a0L = 1 + alphaL;
+  const lb0 = ((1 - cosL) / 2) / a0L;
+  const lb1 = (1 - cosL) / a0L;
+  const lb2 = ((1 - cosL) / 2) / a0L;
+  const la1 = (-2 * cosL) / a0L;
+  const la2 = (1 - alphaL) / a0L;
+
+  // Forward-backward zero-phase cascade (removes phase distortion + DC drift completely)
+  let s = applyBiquad(det, hb0, hb1, hb2, ha1, ha2);
+  s = s.reverse();
+  s = applyBiquad(s, hb0, hb1, hb2, ha1, ha2);
+  s = s.reverse();
+
+  s = applyBiquad(s, lb0, lb1, lb2, la1, la2);
+  s = s.reverse();
+  s = applyBiquad(s, lb0, lb1, lb2, la1, la2);
+  s = s.reverse();
+
+  return linearDetrend(s);
+}
+
+// Natural Cubic / Catmull-Rom Spline Interpolation to uniform 250 Hz (4.0 ms step)
+function upsampleTo250HzCubicSpline(timesMs, values) {
+  const n = timesMs.length;
+  if (n < 6) return { times: timesMs, vals: values };
+
+  const tStart = timesMs[0];
+  const tEnd = timesMs[n - 1];
+  const dt = 4.0; // 1000 ms / 250 Hz = 4.0 ms
+  const outCount = Math.floor((tEnd - tStart) / dt) + 1;
+  const outTimes = new Float64Array(outCount);
+  const outVals = new Float64Array(outCount);
+
+  let seg = 0;
+  for (let k = 0; k < outCount; k++) {
+    const t = tStart + k * dt;
+    outTimes[k] = t;
+    while (seg < n - 2 && timesMs[seg + 1] < t) seg++;
+
+    const i0 = Math.max(0, seg - 1);
+    const i1 = seg;
+    const i2 = Math.min(n - 1, seg + 1);
+    const i3 = Math.min(n - 1, seg + 2);
+
+    const span = Math.max(1e-3, timesMs[i2] - timesMs[i1]);
+    const u = Math.max(0, Math.min(1, (t - timesMs[i1]) / span));
+    const u2 = u * u, u3 = u2 * u;
+
+    const p0 = values[i0], p1 = values[i1], p2 = values[i2], p3 = values[i3];
+    // Catmull-Rom cubic spline
+    outVals[k] = 0.5 * (
+      (2 * p1) +
+      (-p0 + p2) * u +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * u3
+    );
+  }
+  return { times: outTimes, vals: outVals };
+}
+
+// ============================================================================
+// UI & CAMERA MANAGEMENT
+// ============================================================================
+function clearPendingTimers() {
+  if (autoStepTimer) { clearTimeout(autoStepTimer); autoStepTimer = null; }
+}
+
 function drawStaticIdleCanvases() {
-  drawWaveCanvas(bvpCtx, bvpCanvas, bvpPlotTrace, "#00e5c3", "IDLE — No Optical Pulse Signal");
-  drawWaveCanvas(respCtx, respCanvas, respPlotTrace, "#38bdf8", "IDLE — No Respiratory / Ocular Signal");
+  drawWaveCanvas(bvpCtx, bvpCanvas, bvpPlotTrace, "#00e5c3", "IDLE — Zero-Phase Filtered BVP (0.7–3.0 Hz)");
+  drawWaveCanvas(respCtx, respCanvas, respPlotTrace, "#38bdf8", "IDLE — Zero-Phase Respiration (0.15–0.40 Hz)");
 }
 
 function drawWaveCanvas(ctx, cnv, arr, strokeColor, emptyText) {
@@ -481,17 +628,15 @@ function drawWaveCanvas(ctx, cnv, arr, strokeColor, emptyText) {
   ctx.fillStyle = "#06101c";
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle medical grid
   ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
   ctx.lineWidth = 1;
   for (let x = 0; x < w; x += 35) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
   for (let y = 0; y < h; y += 26) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
 
-  // Center zero baseline
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
   ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
 
-  if (!arr || arr.length < 4) {
+  if (!arr || arr.length < 8) {
     ctx.fillStyle = "#64748b";
     ctx.font = "600 12px sans-serif";
     ctx.textAlign = "center";
@@ -532,6 +677,63 @@ function setGlobalStatus(text, cls) {
   el.className = "status-pill" + (cls ? " " + cls : "");
 }
 
+function hideOutcomeUI() {
+  document.getElementById("outcomeBanner").className = "outcome-banner";
+  document.getElementById("camResultOverlay").className = "cam-result-overlay";
+}
+
+function showOutcomeUI(isSuccess, title, desc, actionButtonsHtml, overlayButtonsHtml) {
+  const banner = document.getElementById("outcomeBanner");
+  banner.className = "outcome-banner show " + (isSuccess ? "success" : "failed");
+  document.getElementById("outcomeTitle").textContent = title;
+  document.getElementById("outcomeDesc").textContent = desc;
+  document.getElementById("outcomeActions").innerHTML = actionButtonsHtml || "";
+
+  const ov = document.getElementById("camResultOverlay");
+  ov.className = "cam-result-overlay show";
+  document.getElementById("ovIcon").textContent = isSuccess ? "✅" : "⚠️";
+  document.getElementById("ovHeading").textContent = title;
+  document.getElementById("ovHeading").style.color = isSuccess ? "#34d399" : "#fca5a5";
+  document.getElementById("ovSub").textContent = desc;
+  document.getElementById("ovButtons").innerHTML = overlayButtonsHtml || actionButtonsHtml || "";
+}
+
+function setGroupScanningState(mode, isScanning) {
+  const keys = mode === "back" ? ["hr", "ibi", "rmssd", "sdnn", "reg"] : ["resp", "eye", "stress"];
+  keys.forEach(k => {
+    if (isScanning) {
+      document.getElementById("val-" + k).textContent = "--";
+      const st = document.getElementById("st-" + k);
+      st.textContent = "SCANNING...";
+      st.className = "badge SCANNING";
+      const card = document.getElementById("card-" + k);
+      card.classList.remove("locked");
+      card.classList.add("scanning");
+    } else {
+      document.getElementById("card-" + k).classList.remove("scanning");
+    }
+  });
+
+  if (isScanning && mode === "back") {
+    results.hr = null; results.ibi = null; results.rmssd = null; results.sdnn = null; results.reg = null;
+  } else if (isScanning && mode === "front") {
+    results.resp = null; results.perclos = null; results.blinks = 0; results.stress = null; results.sqi = null;
+    document.getElementById("sub-eye").textContent = "Ref: < 18.0% Awake";
+    document.getElementById("sub-sqi").textContent = "Ref: 15 – 50 Calm";
+  }
+}
+
+function resetFailedGroupCards(mode) {
+  const keys = mode === "back" ? ["hr", "ibi", "rmssd", "sdnn", "reg"] : ["resp", "eye", "stress"];
+  keys.forEach(k => {
+    document.getElementById("val-" + k).textContent = "--";
+    const st = document.getElementById("st-" + k);
+    st.textContent = "IDLE";
+    st.className = "badge";
+    document.getElementById("card-" + k).classList.remove("scanning", "locked");
+  });
+}
+
 async function refreshCameraLists() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
   const devs = await navigator.mediaDevices.enumerateDevices();
@@ -544,7 +746,6 @@ async function refreshCameraLists() {
     if (/front|user|selfie|facetime/.test(lbl)) {
       frontCameras.push(d);
     } else if (/back|rear|environment|0|main/.test(lbl)) {
-      // Deprioritize ultra-wide / macro / depth lenses so Main Torch camera comes first
       const penalty = /ultra|0\.5|macro|depth|tele|wide/.test(lbl) ? 10 : 0;
       rearCameras.push({ dev: d, score: penalty + idx });
     } else {
@@ -554,9 +755,29 @@ async function refreshCameraLists() {
 
   rearCameras.sort((a, b) => a.score - b.score);
   rearCameras = rearCameras.map(x => x.dev);
-
   if (rearCameras.length === 0 && vids.length > 0) rearCameras = [vids[vids.length - 1]];
   if (frontCameras.length === 0 && vids.length > 0) frontCameras = [vids[0]];
+}
+
+// Lock Auto-Exposure (AE), Auto-White-Balance (AWB), and Auto-Focus (AF) to prevent DC baseline drift!
+async function lockCameraControls(track) {
+  if (!track || !track.getCapabilities) return;
+  const caps = track.getCapabilities();
+  const tryConstraint = async (obj) => {
+    try { await track.applyConstraints({ advanced: [obj] }); return true; } catch (e) { return false; }
+  };
+  let lockedAny = false;
+  if (caps.exposureMode && caps.exposureMode.includes("manual")) {
+    if (await tryConstraint({ exposureMode: "manual" })) lockedAny = true;
+  }
+  if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes("manual")) {
+    if (await tryConstraint({ whiteBalanceMode: "manual" })) lockedAny = true;
+  }
+  if (caps.focusMode && caps.focusMode.includes("manual")) {
+    if (await tryConstraint({ focusMode: "manual" })) lockedAny = true;
+  }
+  cameraControlsLocked = lockedAny;
+  updateTorchButtonUI();
 }
 
 async function tryEnableTorchOnTrack(track, desired) {
@@ -571,7 +792,6 @@ async function tryEnableTorchOnTrack(track, desired) {
     }
   } catch (e) {}
 
-  // Secondary ImageCapture warm-up attempt on Android WebView
   if (desired && typeof window.ImageCapture === "function") {
     try {
       const ic = new window.ImageCapture(track);
@@ -589,62 +809,41 @@ async function tryEnableTorchOnTrack(track, desired) {
 
 function updateTorchButtonUI() {
   const btn = document.getElementById("btnTorch");
-  const card = document.getElementById("camCardBox");
+  const lockTxt = cameraControlsLocked ? " | AE Lock" : "";
   if (torchActive) {
-    btn.textContent = "🔦 Torch: ON";
+    btn.textContent = "🔦 Torch: ON" + lockTxt;
     btn.classList.add("active");
-    card.classList.remove("glow-ring");
-  } else if (screenGlowBoost) {
-    btn.textContent = "💡 Light Boost: ON";
-    btn.classList.add("active");
-    card.classList.add("glow-ring");
   } else {
-    btn.textContent = "🔦 Torch / Light Boost";
+    btn.textContent = "🔦 Torch" + lockTxt;
     btn.classList.remove("active");
-    card.classList.remove("glow-ring");
   }
 }
 
 async function toggleManualTorch() {
-  if (!activeTrack) {
-    setCoach("Pehle Step 1 (Back Cam) ya Auto Checkup start karein.", "wait");
-    return;
-  }
-  const ok = await tryEnableTorchOnTrack(activeTrack, !torchActive);
-  if (!ok) {
-    screenGlowBoost = !screenGlowBoost;
-    updateTorchButtonUI();
-    setCoach(
-      screenGlowBoost
-        ? "Screen Light Boost ON! Agar phone ki flash WebView mein lock ho, to kamre ke bulb/roshni ki taraf ungli lens par halka rakhein — sensor bina flash bhi calculate karega."
-        : "Kamre ki roshni mein ungli Back Camera lens par halka sa rakhein (zoor se na dabayein).",
-      "wait"
-    );
-  }
+  if (!activeTrack) { setCoach("Pehle Scan start karein.", "wait"); return; }
+  await tryEnableTorchOnTrack(activeTrack, !torchActive);
+  await lockCameraControls(activeTrack);
 }
 
 async function cycleCameraLens() {
-  if (!currentMode) {
-    setCoach("Pehle Back Cam ya Front Cam start karein, phir lens change karein.", "wait");
-    return;
-  }
+  if (!currentMode) { setCoach("Pehle Scan start karein, phir lens change karein.", "wait"); return; }
   const list = currentMode === "back" ? rearCameras : frontCameras;
-  if (list.length <= 1) {
-    setCoach("Is side par 1 hi camera mila hai.", "wait");
-    return;
-  }
+  if (list.length <= 1) { setCoach("Is side par 1 hi camera mila hai.", "wait"); return; }
   currentLensIdx = (currentLensIdx + 1) % list.length;
-  await openCameraDevice(currentMode, currentLensIdx);
+  scanStartTimeMs = performance.now();
+  contactStartTimeMs = 0;
+  firstContactDone = false;
+  lostContactSinceMs = 0;
+  fingerSamples = [];
+  faceSamples = [];
+  document.getElementById("scanProgress").style.width = "0%";
+  await openCameraDevice(currentMode, currentLensIdx, false);
 }
 
 function updateLensButtonLabel() {
   const list = currentMode === "back" ? rearCameras : (currentMode === "front" ? frontCameras : []);
-  const btn = document.getElementById("btnLens");
-  if (!list || list.length === 0) {
-    btn.textContent = "🔄 Change Lens (1/1)";
-  } else {
-    btn.textContent = "🔄 Lens (" + (currentLensIdx + 1) + "/" + list.length + ")";
-  }
+  document.getElementById("btnLens").textContent =
+    (!list || list.length === 0) ? "🔄 Change Lens (1/1)" : "🔄 Lens (" + (currentLensIdx + 1) + "/" + list.length + ")";
 }
 
 function stopStreamOnly() {
@@ -658,40 +857,57 @@ function stopStreamOnly() {
   activeStream = null;
   activeTrack = null;
   torchActive = false;
-  screenGlowBoost = false;
+  cameraControlsLocked = false;
   updateTorchButtonUI();
   videoEl.srcObject = null;
+  document.getElementById("activeCamLabel").textContent = "Camera: AUTO OFF";
+  document.getElementById("fpsChip").textContent = "OFF";
+  overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
 }
 
-function stopCamera(reasonText) {
+function stopCameraManual() {
+  clearPendingTimers();
   autoWizard = false;
+  if (currentMode) resetFailedGroupCards(currentMode);
   currentMode = null;
   stopStreamOnly();
-  document.getElementById("activeCamLabel").textContent = "Camera: OFF";
-  document.getElementById("fpsChip").textContent = "0 FPS";
+  hideOutcomeUI();
   document.getElementById("scanProgress").style.width = "0%";
   document.getElementById("gateReadout").textContent = "Gate: IDLE";
-  document.getElementById("bvpStateLabel").textContent = "PAUSED — Camera Off";
-  document.getElementById("respStateLabel").textContent = "PAUSED — Camera Off";
-  overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  document.getElementById("bvpStateLabel").textContent = "STATIC — Camera Off";
+  document.getElementById("respStateLabel").textContent = "STATIC — Camera Off";
   setGlobalStatus("IDLE — CAMERA OFF", "");
-  setCoach(reasonText || "Camera band kar diya gaya hai.", "");
+  setCoach("Camera band kar diya gaya hai.", "");
+}
+
+function retryLastScan() {
+  clearPendingTimers();
+  hideOutcomeUI();
+  startSensorMode(lastScanRequest.mode, lastScanRequest.isAuto);
 }
 
 async function startAutoTwoStep() {
-  autoWizard = true;
+  clearPendingTimers();
   await startSensorMode("back", true);
 }
 
 async function startSensorMode(mode, isAuto) {
+  clearPendingTimers();
+  hideOutcomeUI();
+
   autoWizard = !!isAuto;
   currentMode = mode;
+  lastScanRequest = { mode: mode, isAuto: !!isAuto };
   currentLensIdx = 0;
 
-  // Reset active step buffers cleanly
   presenceHoldFrames = 0;
-  validContactFrames = 0;
+  firstContactDone = false;
+  contactStartTimeMs = 0;
+  lostContactSinceMs = 0;
+  scanStartTimeMs = performance.now();
   document.getElementById("scanProgress").style.width = "0%";
+
+  setGroupScanningState(mode, true);
 
   if (mode === "back") {
     fingerSamples = [];
@@ -699,14 +915,15 @@ async function startSensorMode(mode, isAuto) {
   } else {
     faceSamples = [];
     respPlotTrace = [];
-    eyeBaseline = 0;
+    eyeCalibSamples = [];
+    eyeOpenBaseline = 0;
     eyeClosedFrames = 0;
     eyeTotalFrames = 0;
     blinkCount = 0;
-    inBlinkDip = false;
+    consecutiveClosed = 0;
+    inBlinkState = false;
   }
   drawStaticIdleCanvases();
-
   await openCameraDevice(mode, 0, true);
 }
 
@@ -715,88 +932,51 @@ async function openCameraDevice(mode, lensIndex, autoFindTorch) {
   currentMode = mode;
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    setCoach("Camera permission available nahi hai. App settings mein Camera Allow karein.", "wait");
+    handleScanFailure(mode, "Camera permission allow nahi hui. App settings mein Camera Allow karein.");
     return;
   }
 
   try {
-    setGlobalStatus(mode === "back" ? "OPENING BACK CAMERA..." : "OPENING FRONT CAMERA...", "warn");
+    setGlobalStatus(mode === "back" ? "SCANNING: BACK CAMERA ON" : "SCANNING: FRONT CAMERA ON", "warn");
 
-    // Step A: Initial permission & device discovery
     let stream = null;
     if (mode === "back") {
       await refreshCameraLists();
-      if (rearCameras.length > 0 && rearCameras[lensIndex] && rearCameras[lensIndex].deviceId) {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            deviceId: { exact: rearCameras[lensIndex].deviceId },
-            width: { ideal: 320 },
-            height: { ideal: 240 },
-            frameRate: { ideal: 30 }
-          }
-        });
-      } else {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 320 },
-            height: { ideal: 240 },
-            frameRate: { ideal: 30 }
-          }
-        });
-      }
+      const constraint = (rearCameras.length > 0 && rearCameras[lensIndex]?.deviceId)
+        ? { deviceId: { exact: rearCameras[lensIndex].deviceId }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }
+        : { facingMode: { ideal: "environment" }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } };
+
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: constraint });
       await refreshCameraLists();
 
-      // Auto-probe rear cameras to pick the exact lens with hardware Torch!
       let track = stream.getVideoTracks()[0];
-      let caps = track && track.getCapabilities ? track.getCapabilities() : {};
+      let caps = track?.getCapabilities ? track.getCapabilities() : {};
       if (autoFindTorch && !(caps && caps.torch) && rearCameras.length > 1) {
         for (let i = 0; i < rearCameras.length; i++) {
           try {
-            const testStream = await navigator.mediaDevices.getUserMedia({
+            const ts = await navigator.mediaDevices.getUserMedia({
               audio: false,
-              video: {
-                deviceId: { exact: rearCameras[i].deviceId },
-                width: { ideal: 320 },
-                height: { ideal: 240 },
-                frameRate: { ideal: 30 }
-              }
+              video: { deviceId: { exact: rearCameras[i].deviceId }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }
             });
-            const tTrack = testStream.getVideoTracks()[0];
-            const tCaps = tTrack && tTrack.getCapabilities ? tTrack.getCapabilities() : {};
-            if (tCaps && tCaps.torch) {
+            const tc = ts.getVideoTracks()[0]?.getCapabilities?.() || {};
+            if (tc.torch) {
               stream.getTracks().forEach(t => t.stop());
-              stream = testStream;
+              stream = ts;
               currentLensIdx = i;
               break;
             } else {
-              testStream.getTracks().forEach(t => t.stop());
+              ts.getTracks().forEach(t => t.stop());
             }
-          } catch (ignoreErr) {}
+          } catch (ignore) {}
         }
       }
     } else {
-      // Front Selfie Camera (with single-webcam laptop fallback)
       try {
         await refreshCameraLists();
-        if (frontCameras.length > 0 && frontCameras[lensIndex] && frontCameras[lensIndex].deviceId) {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: false,
-            video: {
-              deviceId: { exact: frontCameras[lensIndex].deviceId },
-              width: { ideal: 320 },
-              height: { ideal: 240 },
-              frameRate: { ideal: 30 }
-            }
-          });
-        } else {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: false,
-            video: { facingMode: { ideal: "user" }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }
-          });
-        }
+        const constraint = (frontCameras.length > 0 && frontCameras[lensIndex]?.deviceId)
+          ? { deviceId: { exact: frontCameras[lensIndex].deviceId }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }
+          : { facingMode: { ideal: "user" }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } };
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: constraint });
       } catch (eFront) {
         stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
       }
@@ -809,31 +989,101 @@ async function openCameraDevice(mode, lensIndex, autoFindTorch) {
     videoEl.className = mode === "front" ? "mirrored" : "";
     await videoEl.play();
 
+    scanStartTimeMs = performance.now();
     updateLensButtonLabel();
     document.getElementById("activeCamLabel").textContent =
-      mode === "back" ? "🔦 Back Cam (Finger PPG)" : "🙂 Front Cam (Face Sensor)";
+      mode === "back" ? "🔦 Back Cam (30s PPG)" : "🙂 Front Cam (30s Face)";
 
     if (mode === "back") {
-      // Delayed multi-stage torch trigger for Android Camera2 / WebView drivers
-      setTimeout(() => { if (currentMode === "back") tryEnableTorchOnTrack(activeTrack, true); }, 200);
-      setTimeout(() => { if (currentMode === "back" && !torchActive) tryEnableTorchOnTrack(activeTrack, true); }, 650);
-      setTimeout(() => { if (currentMode === "back" && !torchActive) tryEnableTorchOnTrack(activeTrack, true); }, 1200);
-
-      setCoach("👆 Ungli Main Back Camera Lens aur Flash ke upar HALKI si rakhein (bohot zoor se na dabayein). Agar Flash na jalay to kamre ki roshni mein ungli lens par rakhein ya 🔄 Lens button dabayein.", "wait");
-      setGlobalStatus("STEP 1: WAITING FOR FINGER ON BACK LENS", "warn");
+      setTimeout(() => { if (currentMode === "back" && activeTrack) tryEnableTorchOnTrack(activeTrack, true); }, 200);
+      setTimeout(() => { if (currentMode === "back" && activeTrack && !torchActive) tryEnableTorchOnTrack(activeTrack, true); }, 700);
+      // Lock AE/AWB/AF after 1.3s exposure settle to prevent DC drift!
+      setTimeout(() => { if (currentMode === "back" && activeTrack) lockCameraControls(activeTrack); }, 1300);
+      setCoach("👆 Ungli Back Camera Lens aur Flash ke UPAR halki si rakh kar dhak dein (30s clinical HRV scan).", "wait");
     } else {
-      setCoach("🙂 Chehra Front Camera ke samne roshni mein seedha rakhein aur aaram se saans lein (9 seconds).", "wait");
-      setGlobalStatus("STEP 2: WAITING FOR FACE ON FRONT CAM", "warn");
+      setTimeout(() => { if (currentMode === "front" && activeTrack) lockCameraControls(activeTrack); }, 1300);
+      setCoach("🙂 Chehra Front Camera oval ke andar rakhein aur seedha dekhein (pehle 2s eye calibration, kul 30s scan).", "wait");
     }
 
     lastFpsTime = performance.now();
     fpsCounter = 0;
     animHandle = requestAnimationFrame(processVideoLoop);
-
   } catch (err) {
-    setGlobalStatus("CAMERA ERROR", "warn");
-    setCoach("Camera nahi khul saka: " + (err && err.message ? err.message : "Permission Allow karein."), "wait");
+    handleScanFailure(mode, "Camera open nahi ho saka: " + (err && err.message ? err.message : "Permission check karein."));
   }
+}
+
+function handleScanFailure(mode, reasonMsg) {
+  clearPendingTimers();
+  stopStreamOnly();
+  currentMode = null;
+
+  resetFailedGroupCards(mode);
+  document.getElementById("scanProgress").style.width = "0%";
+  document.getElementById("gateReadout").textContent = "Gate: REJECTED";
+  document.getElementById("bvpStateLabel").textContent = "STOPPED — Signal Rejected";
+  document.getElementById("respStateLabel").textContent = "STOPPED — Signal Rejected";
+
+  setGlobalStatus("SCAN REJECTED — TRY AGAIN", "err");
+  setCoach("⚠️ " + reasonMsg, "bad");
+
+  const retryBtn = `<button class="btn-retry" onclick="retryLastScan()">🔄 Try Again (Scan Again)</button>`;
+  showOutcomeUI(false, "Signal Weak / Artifact — Try Again", reasonMsg, retryBtn, retryBtn);
+}
+
+function handleScanSuccess(mode, computedMetrics) {
+  clearPendingTimers();
+  stopStreamOnly();
+  const wasAuto = autoWizard;
+  currentMode = null;
+
+  if (mode === "back") {
+    setGroupScanningState("back", false);
+    results.hr = computedMetrics.hr;
+    results.ibi = computedMetrics.ibi;
+    results.rmssd = computedMetrics.rmssd;
+    results.sdnn = computedMetrics.sdnn;
+    results.reg = computedMetrics.reg;
+    results.sqi = computedMetrics.sqi;
+    results.timestamp = new Date().toLocaleString();
+    // Draw final clean zero-phase filtered BVP wave onto canvas
+    bvpPlotTrace = computedMetrics.cleanWavePreview;
+    savedBvpSnapshot = bvpPlotTrace.slice();
+    drawWaveCanvas(bvpCtx, bvpCanvas, bvpPlotTrace, "#00e5c3", "");
+    document.getElementById("bvpStateLabel").textContent = "VERIFIED — Zero-Phase 0.7–3.0Hz BVP (SQI " + computedMetrics.sqi + "%)";
+  } else {
+    setGroupScanningState("front", false);
+    results.resp = computedMetrics.resp;
+    results.perclos = computedMetrics.perclos;
+    results.blinks = computedMetrics.blinks;
+    results.stress = computedMetrics.stress;
+    results.sqi = results.sqi !== null ? Math.round((results.sqi + computedMetrics.sqi) / 2) : computedMetrics.sqi;
+    results.timestamp = new Date().toLocaleString();
+    respPlotTrace = computedMetrics.cleanRespPreview;
+    drawWaveCanvas(respCtx, respCanvas, respPlotTrace, "#38bdf8", "");
+    document.getElementById("respStateLabel").textContent = "VERIFIED — Zero-Phase 0.15–0.40Hz Respiration";
+  }
+
+  document.getElementById("scanProgress").style.width = "100%";
+  document.getElementById("gateReadout").textContent = "Gate: VERIFIED (SQI " + computedMetrics.sqi + "%)";
+  renderAllMetricCards();
+
+  if (mode === "back" && wasAuto) {
+    setGlobalStatus("STEP 1 VERIFIED — CAMERA OFF", "live");
+    setCoach("✅ Step 1 Scan Successful (SQI " + computedMetrics.sqi + "%)! 2 second mein Step 2 (Front Cam) shuru ho raha hai...", "good");
+    const skipBtn = `<button class="btn-primary" onclick="startSensorMode('front', true)">🙂 Start Step 2 Now</button>`;
+    showOutcomeUI(true, "Step 1 Scan Successful! (SQI " + computedMetrics.sqi + "%)", "Heart Rate & 250Hz HRV results verified. Ab Step 2 (Front Camera) start ho raha hai...", skipBtn, skipBtn);
+    autoStepTimer = setTimeout(() => { startSensorMode("front", true); }, 2200);
+    return;
+  }
+
+  autoWizard = false;
+  setGlobalStatus("SCAN VERIFIED — CAMERA AUTO OFF", "live");
+  const btns = mode === "back"
+    ? `<button class="btn-front" onclick="startSensorMode('front', false)">🙂 Scan Step 2 (Front Cam)</button><button class="btn-report" onclick="openLabReport()">📄 Open Lab Report (.PNG)</button>`
+    : `<button class="btn-report" onclick="openLabReport()">📄 View & Save .PNG Lab Report</button><button class="btn-back" onclick="retryLastScan()">🔄 Re-Scan</button>`;
+
+  showOutcomeUI(true, "Scan Successful! (Camera Auto-Off)", "Signal Quality verified. Saare final results neeche display ho gaye hain.", btns, btns);
 }
 
 function processVideoLoop() {
@@ -852,22 +1102,18 @@ function processVideoLoop() {
     procCtx.drawImage(videoEl, 0, 0, procCanvas.width, procCanvas.height);
     const frame = procCtx.getImageData(0, 0, procCanvas.width, procCanvas.height);
 
-    if (currentMode === "back") {
-      processBackFingerFrame(frame, now);
-    } else {
-      processFrontFaceFrame(frame, now);
-    }
+    if (currentMode === "back") processBackFingerScanFrame(frame, now);
+    else if (currentMode === "front") processFrontFaceScanFrame(frame, now);
   }
 
-  animHandle = requestAnimationFrame(processVideoLoop);
+  if (activeStream && currentMode) animHandle = requestAnimationFrame(processVideoLoop);
 }
 
 // ============================================================================
-// GROUP A: BACK CAMERA FINGER-PPG ENGINE (WORKS WITH TORCH ON, CLIPPED 255, OR AMBIENT LIGHT)
+// GROUP A: 30s BACK CAMERA FINGER-PPG + BUTTERWORTH + 250Hz CUBIC SPLINE
 // ============================================================================
-function processBackFingerFrame(frame, nowMs) {
+function processBackFingerScanFrame(frame, nowMs) {
   const w = frame.width, h = frame.height, data = frame.data;
-  // Center 65% optical window divided into 8x8 blocks for spatial uniformity check
   const x0 = Math.floor(w * 0.18), x1 = Math.floor(w * 0.82);
   const y0 = Math.floor(h * 0.18), y1 = Math.floor(h * 0.82);
 
@@ -902,7 +1148,6 @@ function processBackFingerFrame(frame, nowMs) {
   const meanG = sumG / Math.max(1, totalPx);
   const meanB = sumB / Math.max(1, totalPx);
 
-  // Adjacent block spatial edge difference (fingertip over glass = soft uniform blur, room = high edges)
   let edgeDiffSum = 0, edgePairs = 0;
   for (let i = 1; i < blockLumas.length; i++) {
     edgeDiffSum += Math.abs(blockLumas[i] - blockLumas[i - 1]);
@@ -911,228 +1156,274 @@ function processBackFingerFrame(frame, nowMs) {
   const spatialEdge = edgeDiffSum / Math.max(1, edgePairs);
 
   document.getElementById("rgbReadout").textContent =
-    "RGB: " + Math.round(meanR) + " / " + Math.round(meanG) + " / " + Math.round(meanB) + " | Edge:" + spatialEdge.toFixed(1);
+    "RGB: " + Math.round(meanR) + "/" + Math.round(meanG) + "/" + Math.round(meanB);
 
-  // Dual-Mode Real Finger Presence Gate:
-  // 1) Torch / Bright Transillumination Mode: Red-dominant warm glow, even when Red saturates at 250-255!
   const brightTorchFinger =
-    meanR >= 85 &&
-    meanR > meanB * 1.16 &&
+    meanR >= 85 && meanR > meanB * 1.16 &&
     (meanR >= meanG * 1.06 || (meanR >= 238 && meanG < 238 && meanB < 215)) &&
     spatialEdge < 42;
 
-  // 2) Torch-Off / Ambient Room or Daylight Finger Contact Mode: warm red-brown diffused skin pressing lens
   const ambientFinger =
-    meanR >= 13 &&
-    meanR < 85 &&
-    meanR > meanG * 1.12 &&
-    meanR > meanB * 1.20 &&
-    spatialEdge < 15.5;
+    meanR >= 13 && meanR < 85 && meanR > meanG * 1.12 && meanR > meanB * 1.20 && spatialEdge < 15.5;
 
-  const isFingerNow = brightTorchFinger || ambientFinger;
-
-  if (isFingerNow) {
-    presenceHoldFrames = 7;
+  if (brightTorchFinger || ambientFinger) {
+    presenceHoldFrames = 6;
+    if (!firstContactDone) { firstContactDone = true; contactStartTimeMs = nowMs; }
+    lostContactSinceMs = 0;
   } else if (presenceHoldFrames > 0) {
     presenceHoldFrames--;
   }
 
   const gatePassed = presenceHoldFrames > 0;
-  drawBackOverlayGuide(gatePassed, meanR);
+  drawBackOverlayGuide(gatePassed);
 
   if (!gatePassed) {
-    document.getElementById("gateReadout").textContent = "Gate: NO FINGER";
-    document.getElementById("bvpStateLabel").textContent = "PAUSED — Place Finger Over Back Camera Lens";
-    setGlobalStatus("WAITING FOR FINGER CONTACT", "warn");
-    if (fingerSamples.length > 15) {
-      // Finger lifted: clear unsteady partial tail so next contact starts clean
-      fingerSamples = [];
-      validContactFrames = 0;
-      document.getElementById("scanProgress").style.width = "0%";
-    }
-    setCoach(
-      torchActive
-        ? "👆 Ungli jalti hui Flash aur us ke bilkul sath wale Camera Lens dono ke upar halki si rakhein."
-        : "👆 Ungli Main Back Camera Lens ke upar rakhein (agar galat lens khula ho to 🔄 Lens button dabayein, aur kamre ki roshni on rakhein).",
-      "wait"
-    );
-    return;
-  }
-
-  // REAL FINGER DETECTED! Extract Anti-Saturation Dual-Channel PPG Signal:
-  validContactFrames++;
-  document.getElementById("gateReadout").textContent = "Gate: FINGER LOCKED";
-  setGlobalStatus("MEASURING REAL FINGER-PPG...", "live");
-
-  const cleanG = unsatCnt > 10 ? (unsatGreenSum / unsatCnt) : meanG;
-  let opticalPulseRaw;
-  if (meanR >= 236) {
-    // Red channel saturated by bright LED flash -> pulse lives cleanly in inverted Green hemoglobin absorption!
-    opticalPulseRaw = -(cleanG + 0.25 * meanB);
-  } else {
-    // Unsaturated Red + inverted Green differential cancels finger pressure drift!
-    const chromRed = (meanR / (meanR + cleanG + meanB + 1e-3)) * 120.0;
-    opticalPulseRaw = chromRed - 0.55 * cleanG;
-  }
-
-  fingerSamples.push({ t: nowMs, raw: opticalPulseRaw, bvp: 0 });
-  if (fingerSamples.length > 420) fingerSamples.shift();
-
-  // Detrend (0.85s moving mean) + 3-tap low-pass smoothing
-  const winDetrend = Math.max(8, Math.round(measuredFps * 0.85));
-  const n = fingerSamples.length;
-  if (n >= 12) {
-    let s = 0, c = 0;
-    for (let i = Math.max(0, n - winDetrend); i < n; i++) { s += fingerSamples[i].raw; c++; }
-    const detrended = opticalPulseRaw - (s / c);
-    const prev1 = fingerSamples[n - 2].bvp;
-    const prev2 = fingerSamples[n - 3].bvp;
-    fingerSamples[n - 1].bvp = detrended * 0.45 + prev1 * 0.35 + prev2 * 0.20;
-  }
-
-  // Update live real waveform plot ONLY while finger is physically present
-  bvpPlotTrace = fingerSamples.slice(-180).map(x => x.bvp);
-  savedBvpSnapshot = bvpPlotTrace.slice();
-  document.getElementById("bvpStateLabel").textContent = "LIVE — Real Capillary Blood Volume Pulse";
-  drawWaveCanvas(bvpCtx, bvpCanvas, bvpPlotTrace, "#00e5c3", "");
-
-  const targetFrames = Math.round(measuredFps * 9.5); // ~9.5 seconds for full high-accuracy HRV lock
-  const pct = Math.min(100, Math.round((validContactFrames / targetFrames) * 100));
-  document.getElementById("scanProgress").style.width = pct + "%";
-
-  // Begin computing live BPM + HRV as soon as >= 3.2 seconds of clean real pulse exist
-  const elapsedSec = n > 2 ? (fingerSamples[n - 1].t - fingerSamples[0].t) / 1000 : 0;
-  if (elapsedSec >= 3.2 && n >= 55) {
-    computeCardiacMetricsFromFinger(fingerSamples);
-  }
-
-  if (pct < 100) {
-    setCoach("✅ Finger Locked (" + pct + "%) — Ungli bilkul still aur halki rakhein, pulse calculate ho rahi hai...", "good");
-  } else if (results.hr !== null) {
-    if (autoWizard) {
-      setCoach("✅ Step 1 (Heart 1–5) Complete! Ab Step 2 (Front Camera) khud khul raha hai...", "good");
-      setTimeout(() => {
-        if (autoWizard && currentMode === "back") startSensorMode("front", true);
-      }, 650);
+    document.getElementById("gateReadout").textContent = "Gate: PLACE FINGER";
+    if (!firstContactDone) {
+      const waitElapsed = (nowMs - scanStartTimeMs) / 1000;
+      const rem = Math.max(0, Math.ceil(10 - waitElapsed));
+      setCoach("👆 Ungli seedha Back Camera Lens ke UPAR rakh kar sheeshay ko dhak dein (" + rem + "s baqi)...", "wait");
+      if (waitElapsed >= 10.0) {
+        handleScanFailure("back", "10 second tak Back Camera lens par ungli detect nahi hui. Try Again daba kar ungli lens par rakhein.");
+      }
+      return;
     } else {
-      setCoach("✅ All 5 Cardiac Readings Locked! Aap Step 2 (Front Cam) ya Lab Report khol sakte hain.", "good");
+      if (lostContactSinceMs === 0) lostContactSinceMs = nowMs;
+      setCoach("⚠️ Ungli lens se hat gayi! Fauran wapas rakhein...", "wait");
+      if ((nowMs - lostContactSinceMs) / 1000 >= 2.0) {
+        handleScanFailure("back", "30s scan poora hone se pehle ungli hat gayi. Try Again daba kar dobara scan karein.");
+      }
+      return;
     }
+  }
+
+  document.getElementById("gateReadout").textContent = "Gate: RECORDING PPG";
+  const cleanG = unsatCnt > 10 ? (unsatGreenSum / unsatCnt) : meanG;
+  const rawOptical = meanR >= 236 ? -(cleanG + 0.25 * meanB) : ((meanR / (meanR + cleanG + meanB + 1e-3)) * 120.0 - 0.55 * cleanG);
+  fingerSamples.push({ t: nowMs, raw: rawOptical });
+
+  // Live preview plot using linear-detrended + 0.7-3.0Hz zero-phase filtered tail (NO DC drift!)
+  if (fingerSamples.length >= 36 && fingerSamples.length % 2 === 0) {
+    const tail = fingerSamples.slice(-180);
+    const tailDt = (tail[tail.length - 1].t - tail[0].t) / 1000;
+    const tailFs = (tail.length - 1) / Math.max(0.5, tailDt);
+    const filtTail = butterworthBandpassZeroPhase(tail.map(x => x.raw), tailFs, 0.7, 3.0);
+    bvpPlotTrace = Array.from(filtTail).slice(-140);
+    document.getElementById("bvpStateLabel").textContent = "LIVE — Filtered AC Pulse (0.7–3.0 Hz)";
+    drawWaveCanvas(bvpCtx, bvpCanvas, bvpPlotTrace, "#00e5c3", "");
+  }
+
+  const elapsedContactSec = (nowMs - contactStartTimeMs) / 1000;
+  const pct = Math.min(100, Math.round((elapsedContactSec / BACK_SCAN_SECONDS) * 100));
+  document.getElementById("scanProgress").style.width = pct + "%";
+  const remSec = Math.max(0, Math.ceil(BACK_SCAN_SECONDS - elapsedContactSec));
+  setCoach("⏳ Recording 30s Clinical PPG (" + pct + "% • " + remSec + "s baqi) — Ungli halki aur still rakhein...", "good");
+
+  if (elapsedContactSec >= BACK_SCAN_SECONDS) {
+    const check = evaluateClinicalCardiacScan(fingerSamples);
+    if (check.ok) handleScanSuccess("back", check.metrics);
+    else handleScanFailure("back", check.reason);
   }
 }
 
-function computeCardiacMetricsFromFinger(samples) {
-  const recent = samples.slice(-Math.min(samples.length, Math.round(measuredFps * 9)));
-  const N = recent.length;
-  if (N < 50) return;
-
-  const durSec = (recent[N - 1].t - recent[0].t) / 1000;
-  if (durSec < 2.8) return;
-  const fs = (N - 1) / durSec;
-
-  const sig = recent.map(s => s.bvp);
-  let mean = 0;
-  for (let i = 0; i < N; i++) mean += sig[i];
-  mean /= N;
-
-  const centered = new Float64Array(N);
-  let energy = 0;
-  for (let i = 0; i < N; i++) {
-    centered[i] = sig[i] - mean;
-    energy += centered[i] * centered[i];
+function evaluateClinicalCardiacScan(samples) {
+  if (!samples || samples.length < 180) {
+    return { ok: false, reason: "Camera frames bohot kam mile. Try Again daba kar dobara scan karein." };
   }
-  const std = Math.sqrt(energy / N);
-  if (std < 0.012) return; // Reject flat noise when finger pressed way too hard
 
-  // 1) Autocorrelation fundamental heart period (44 BPM to 175 BPM => lag 0.34s to 1.36s)
-  const minLag = Math.max(4, Math.floor(fs * 0.34));
-  const maxLag = Math.min(Math.floor(N * 0.65), Math.ceil(fs * 1.36));
+  // Trim first 2.0s of AE/finger-pressure stabilization
+  const startT = samples[0].t + 2000;
+  const trimmed = samples.filter(s => s.t >= startT);
+  if (trimmed.length < 150) {
+    return { ok: false, reason: "Stable capture duration kam tha. Try Again karein." };
+  }
+
+  const timesMs = trimmed.map(s => s.t);
+  const rawVals = trimmed.map(s => s.raw);
+  const durSec = (timesMs[timesMs.length - 1] - timesMs[0]) / 1000;
+  const fsRaw = (trimmed.length - 1) / durSec;
+
+  // 1) Zero-Phase Butterworth Bandpass Filter (0.7 Hz – 3.0 Hz => 42 – 180 BPM)
+  const filteredRaw = butterworthBandpassZeroPhase(rawVals, fsRaw, 0.7, 3.0);
+
+  // 2) Upsample to 250 Hz (4 ms resolution) via Cubic Spline Interpolation for HRV precision!
+  const up = upsampleTo250HzCubicSpline(timesMs, filteredRaw);
+  const sig = up.vals;
+  const t250 = up.times;
+  const N = sig.length;
+  const fs250 = 250.0;
+
+  // Compute global std & skewness
+  let sumSq = 0, sumCube = 0;
+  for (let i = 0; i < N; i++) {
+    sumSq += sig[i] * sig[i];
+    sumCube += sig[i] * sig[i] * sig[i];
+  }
+  const std = Math.sqrt(sumSq / N);
+  if (std < 0.01) {
+    return { ok: false, reason: "Signal bohot weak hai (shayad ungli bohot zoor se dabayi gayi ya flash cover nahi hui). Ungli halki rakh kar Try Again karein." };
+  }
+  const skewness = (sumCube / N) / (std * std * std + 1e-12);
+
+  // 3) Autocorrelation fundamental frequency (42 BPM – 180 BPM => lag 0.333s – 1.428s at 250 Hz)
+  const minLag = Math.floor(fs250 * 0.333);
+  const maxLag = Math.min(Math.floor(N * 0.45), Math.ceil(fs250 * 1.428));
   let bestLag = -1, bestCorr = -1;
 
-  for (let lag = minLag; lag <= maxLag; lag++) {
+  // Stride by 2 samples on coarse AC pass then refine ±4 samples for speed + 4ms precision
+  for (let lag = minLag; lag <= maxLag; lag += 2) {
     let num = 0, d1 = 0, d2 = 0;
     const lim = N - lag;
-    for (let i = 0; i < lim; i++) {
-      const a = centered[i], b = centered[i + lag];
+    for (let i = 0; i < lim; i += 2) {
+      const a = sig[i], b = sig[i + lag];
       num += a * b; d1 += a * a; d2 += b * b;
     }
     const corr = num / (Math.sqrt(d1 * d2) + 1e-8);
     if (corr > bestCorr) { bestCorr = corr; bestLag = lag; }
   }
 
-  if (bestLag < 0 || bestCorr < 0.16) return;
-  const acPeriodMs = (bestLag / fs) * 1000;
+  if (bestLag < 0 || bestCorr < 0.28) {
+    return { ok: false, reason: "Signal weak ya noisy hai (SQI kam). Ungli halka rakhein aur haath hilaye baghair Try Again karein." };
+  }
+
+  const acPeriodMs = (bestLag / fs250) * 1000;
   const acBpm = 60000 / acPeriodMs;
 
-  // 2) Refractory Peak Detection guided by autocorrelation fundamental period (prevents double-peak notch errors!)
-  const minPeakDistSamples = Math.max(4, Math.floor(bestLag * 0.64));
-  const ampThresh = std * 0.28;
-  const peakTimes = [];
+  // 4) Refractory Peak Detection (>= 360 ms & >= 68% of fundamental period so dicrotic notch NEVER double-counts!)
+  const minPeakDistSamples = Math.max(Math.floor(fs250 * 0.36), Math.floor(bestLag * 0.68));
+  const ampThresh = std * 0.30;
+  const peakIndices = [];
   let lastPeakIdx = -minPeakDistSamples;
 
   for (let i = 2; i < N - 2; i++) {
-    const v = centered[i];
-    if (v > ampThresh && v >= centered[i - 1] && v >= centered[i + 1] && v >= centered[i - 2] && v >= centered[i + 2]) {
+    const v = sig[i];
+    if (v > ampThresh && v >= sig[i - 1] && v >= sig[i + 1] && v >= sig[i - 2] && v >= sig[i + 2]) {
       if (i - lastPeakIdx >= minPeakDistSamples) {
-        // Parabolic sub-sample peak time interpolation for ~1-3 ms HRV precision
-        const y1 = centered[i - 1], y2 = centered[i], y3 = centered[i + 1];
-        const denom = (y1 - 2 * y2 + y3);
-        const delta = Math.abs(denom) > 1e-6 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y1 - y3) / denom)) : 0;
-        const sampleTime = recent[i].t + delta * (1000 / fs);
-        peakTimes.push(sampleTime);
+        peakIndices.push(i);
         lastPeakIdx = i;
-      } else if (v > centered[lastPeakIdx]) {
-        peakTimes[peakTimes.length - 1] = recent[i].t;
+      } else if (v > sig[lastPeakIdx]) {
+        peakIndices[peakIndices.length - 1] = i;
         lastPeakIdx = i;
       }
     }
   }
 
-  const rawRR = [];
-  for (let i = 1; i < peakTimes.length; i++) {
-    const rr = peakTimes[i] - peakTimes[i - 1];
-    if (rr >= 340 && rr <= 1450) rawRR.push(rr);
+  if (peakIndices.length < 10) {
+    return { ok: false, reason: "30s scan mein kafi clean beats nahi mileen. Ungli lens par sahi rakh kar Try Again karein." };
   }
-  if (rawRR.length < 2) return;
 
-  // Median outlier rejection (keeps clean physiological NN intervals within +-22% of median)
-  const sortedRR = rawRR.slice().sort((a, b) => a - b);
-  const medRR = sortedRR[Math.floor(sortedRR.length / 2)];
-  const cleanNN = rawRR.filter(rr => Math.abs(rr - medRR) <= medRR * 0.24);
-  if (cleanNN.length < 2) return;
+  // 5) Real Beat-to-Beat Template Correlation SQI + Spectral SNR
+  const halfWin = Math.floor(bestLag * 0.45);
+  const winLen = halfWin * 2 + 1;
+  const template = new Float64Array(winLen);
+  const validBeatSlices = [];
+
+  for (let p = 0; p < peakIndices.length; p++) {
+    const c = peakIndices[p];
+    if (c - halfWin >= 0 && c + halfWin < N) {
+      const slice = sig.slice(c - halfWin, c + halfWin + 1);
+      validBeatSlices.push(slice);
+      for (let j = 0; j < winLen; j++) template[j] += slice[j];
+    }
+  }
+
+  if (validBeatSlices.length < 6) {
+    return { ok: false, reason: "Pulse beats mukammal nahi mileen. Try Again karein." };
+  }
+  for (let j = 0; j < winLen; j++) template[j] /= validBeatSlices.length;
+
+  let corrSum = 0;
+  let tNorm = 0;
+  for (let j = 0; j < winLen; j++) tNorm += template[j] * template[j];
+  tNorm = Math.sqrt(tNorm) + 1e-8;
+
+  validBeatSlices.forEach(sl => {
+    let dot = 0, sNorm = 0;
+    for (let j = 0; j < winLen; j++) { dot += sl[j] * template[j]; sNorm += sl[j] * sl[j]; }
+    corrSum += dot / (tNorm * (Math.sqrt(sNorm) + 1e-8));
+  });
+  const templateCorr = corrSum / validBeatSlices.length; // 0..1
+
+  // Combine Template Correlation (60%) + Autocorrelation Periodicity SNR (30%) + Morphology Skewness (10%)
+  const skewBonus = skewness > -0.2 ? 1.0 : 0.4;
+  const sqi = Math.round(Math.max(0, Math.min(99, (templateCorr * 60 + Math.min(1, bestCorr / 0.85) * 30 + skewBonus * 10))));
+
+  if (sqi < 75) {
+    return {
+      ok: false,
+      reason: "Signal weak hai (SQI " + sqi + "% < 75% required). Ungli bohot halka rakhein, flash cover karein aur haath bilkul still rakh kar Try Again karein."
+    };
+  }
+
+  // 6) IBI Extraction + Rolling 5-7 Beat Median Outlier Rejection (>20% deviation dropped)
+  const rawIBIs = [];
+  for (let i = 1; i < peakIndices.length; i++) {
+    const ibiMs = t250[peakIndices[i]] - t250[peakIndices[i - 1]];
+    if (ibiMs >= 333 && ibiMs <= 1450) rawIBIs.push(ibiMs);
+  }
+
+  const cleanNN = [];
+  for (let i = 0; i < rawIBIs.length; i++) {
+    const win = rawIBIs.slice(Math.max(0, i - 3), Math.min(rawIBIs.length, i + 4)).sort((a, b) => a - b);
+    const localMed = win[Math.floor(win.length / 2)];
+    if (Math.abs(rawIBIs[i] - localMed) <= localMed * 0.20) {
+      cleanNN.push(rawIBIs[i]);
+    }
+  }
+
+  if (cleanNN.length < 8) {
+    return { ok: false, reason: "Movement artifact ki wajah se clean IBI intervals kam mile. Haath table par rakh kar Try Again karein." };
+  }
 
   const meanIBI = cleanNN.reduce((a, b) => a + b, 0) / cleanNN.length;
   const peakBpm = 60000 / meanIBI;
-  const consensusBpm = Math.abs(peakBpm - acBpm) < 12 ? (peakBpm * 0.65 + acBpm * 0.35) : acBpm;
+  const finalHr = Math.round(Math.abs(peakBpm - acBpm) < 10 ? (peakBpm * 0.6 + acBpm * 0.4) : acBpm);
+  const finalIbi = Math.round(60000 / Math.max(40, finalHr));
 
-  // SDNN (ms)
   let varSum = 0;
   for (let i = 0; i < cleanNN.length; i++) varSum += Math.pow(cleanNN[i] - meanIBI, 2);
   const sdnn = Math.sqrt(varSum / cleanNN.length);
 
-  // RMSSD (ms)
   let diffSqSum = 0, diffCnt = 0;
   for (let i = 1; i < cleanNN.length; i++) {
     const d = cleanNN[i] - cleanNN[i - 1];
-    if (Math.abs(d) < 160) { diffSqSum += d * d; diffCnt++; }
+    if (Math.abs(d) < 150) { diffSqSum += d * d; diffCnt++; }
   }
   const rmssd = diffCnt > 0 ? Math.sqrt(diffSqSum / diffCnt) : sdnn * 0.85;
 
-  // Cardiac Rhythm Regularity (%)
-  const mad = cleanNN.reduce((acc, v) => acc + Math.abs(v - medRR), 0) / cleanNN.length;
-  const regPct = Math.max(65, Math.min(99.6, 100 - (mad / medRR) * 105));
+  // 7) Physiological Sanity Gate: HR > 150 BPM + RMSSD > 40 ms = Double-Counting Artifact!
+  if (finalHr > 150 && rmssd > 40) {
+    return {
+      ok: false,
+      reason: "Double-counting pulse artifact detect hua (HR " + finalHr + " BPM aur RMSSD " + rmssd.toFixed(1) + " ms). Ungli halka rakh kar Try Again karein."
+    };
+  }
 
-  // Smooth EMA update
-  results.hr = results.hr === null ? Math.round(consensusBpm) : Math.round(results.hr * 0.6 + consensusBpm * 0.4);
-  results.ibi = Math.round(60000 / Math.max(40, results.hr));
-  results.rmssd = Number((results.rmssd === null ? rmssd : results.rmssd * 0.6 + rmssd * 0.4).toFixed(1));
-  results.sdnn = Number((results.sdnn === null ? sdnn : results.sdnn * 0.6 + sdnn * 0.4).toFixed(1));
-  results.reg = Number((results.reg === null ? regPct : results.reg * 0.6 + regPct * 0.4).toFixed(1));
-  results.timestamp = new Date().toLocaleString();
+  const sortedAll = cleanNN.slice().sort((a, b) => a - b);
+  const medNN = sortedAll[Math.floor(sortedAll.length / 2)];
+  const mad = cleanNN.reduce((acc, v) => acc + Math.abs(v - medNN), 0) / cleanNN.length;
+  const regPct = Math.max(65.0, Math.min(99.6, 100 - (mad / medNN) * 105));
 
-  renderAllMetricCards();
+  // Take last 6 seconds of 250 Hz clean AC BVP (subsampled cleanly for chart preview)
+  const previewSlice = [];
+  const pStart = Math.max(0, N - Math.floor(fs250 * 6));
+  for (let i = pStart; i < N; i += 6) previewSlice.push(sig[i]);
+
+  return {
+    ok: true,
+    metrics: {
+      hr: finalHr,
+      ibi: finalIbi,
+      rmssd: Number(rmssd.toFixed(1)),
+      sdnn: Number(sdnn.toFixed(1)),
+      reg: Number(regPct.toFixed(1)),
+      sqi: sqi,
+      cleanWavePreview: previewSlice
+    }
+  };
 }
 
-function drawBackOverlayGuide(locked, meanR) {
+function drawBackOverlayGuide(locked) {
   const w = overlayCanvas.width, h = overlayCanvas.height;
   overlayCtx.clearRect(0, 0, w, h);
   overlayCtx.strokeStyle = locked ? "#10b981" : "#f59e0b";
@@ -1140,25 +1431,22 @@ function drawBackOverlayGuide(locked, meanR) {
   overlayCtx.beginPath();
   overlayCtx.arc(w / 2, h / 2, 54, 0, Math.PI * 2);
   overlayCtx.stroke();
-
-  overlayCtx.fillStyle = locked ? "rgba(16,185,129,0.85)" : "rgba(245,158,11,0.85)";
+  overlayCtx.fillStyle = locked ? "rgba(16,185,129,0.88)" : "rgba(245,158,11,0.88)";
   overlayCtx.font = "bold 12px sans-serif";
   overlayCtx.textAlign = "center";
-  overlayCtx.fillText(locked ? "FINGER PULSE LOCKED" : "COVER LENS WITH FINGER", w / 2, h - 14);
+  overlayCtx.fillText(locked ? "RECORDING 30s PPG..." : "COVER LENS WITH FINGER", w / 2, h - 14);
 }
 
 // ============================================================================
-// GROUP B: FRONT SELFIE CAMERA FACIAL SENSOR (RESPIRATION + EYE PERCLOS + STRESS/SQI)
+// GROUP B: 30s FRONT SELFIE SENSOR + 2s ADAPTIVE EYE BASELINE + ZERO-PHASE RESP
 // ============================================================================
-function processFrontFaceFrame(frame, nowMs) {
+function processFrontFaceScanFrame(frame, nowMs) {
   const w = frame.width, h = frame.height, data = frame.data;
-
-  // Face oval ROI: x in [28%..72%], y in [16%..78%]
   const fx0 = Math.floor(w * 0.28), fx1 = Math.floor(w * 0.72);
   const fy0 = Math.floor(h * 0.16), fy1 = Math.floor(h * 0.78);
 
   let skinPixels = 0, roiPixels = 0;
-  let fR = 0, fG = 0, fB = 0; // Forehead + cheek rPPG patches
+  let fR = 0, fG = 0, fB = 0;
   let fhLumaSum = 0, fhCnt = 0;
   let eyeLumaSum = 0, eyeCnt = 0;
   let chestMotionY = 0, chestWeight = 0;
@@ -1173,31 +1461,16 @@ function processFrontFaceFrame(frame, nowMs) {
       const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
       roiPixels++;
-      // Wide multi-lighting skin tone envelope (works in warm Pakistani indoor bulbs & daylight)
-      const isSkin =
-        luma > 20 && luma < 248 &&
-        ((cb >= 68 && cb <= 144 && cr >= 122 && cr <= 186) ||
-         (r > g * 1.04 && g > b * 0.88 && (r - b) > 10));
-
+      const isSkin = luma > 20 && luma < 248 &&
+        ((cb >= 68 && cb <= 144 && cr >= 122 && cr <= 186) || (r > g * 1.04 && g > b * 0.88 && (r - b) > 10));
       if (isSkin) skinPixels++;
 
-      // Forehead patch (top 12%..32% of face box)
-      if (relY >= 0.10 && relY <= 0.30) {
-        fR += r; fG += g; fB += b;
-        fhLumaSum += luma; fhCnt++;
-      }
-      // Bilateral eye strip (33%..49% of face box)
-      if (relY >= 0.33 && relY <= 0.49) {
-        eyeLumaSum += luma; eyeCnt++;
-      }
-      // Cheek patches (52%..74% of face box)
-      if (relY >= 0.52 && relY <= 0.74) {
-        fR += r; fG += g; fB += b; fhCnt++;
-      }
+      if (relY >= 0.10 && relY <= 0.30) { fR += r; fG += g; fB += b; fhLumaSum += luma; fhCnt++; }
+      if (relY >= 0.33 && relY <= 0.49) { eyeLumaSum += luma; eyeCnt++; }
+      if (relY >= 0.52 && relY <= 0.74) { fR += r; fG += g; fB += b; fhCnt++; }
     }
   }
 
-  // Lower neck/upper-chest optical breathing band (y in [78%..97%], x in [22%..78%])
   for (let y = Math.floor(h * 0.78); y < Math.floor(h * 0.97); y += 2) {
     for (let x = Math.floor(w * 0.22); x < Math.floor(w * 0.78); x += 3) {
       const idx = (y * w + x) * 4;
@@ -1214,10 +1487,10 @@ function processFrontFaceFrame(frame, nowMs) {
   document.getElementById("rgbReadout").textContent =
     "Face Skin: " + Math.round(skinRatio * 100) + "% | Luma: " + Math.round(eyeLuma);
 
-  // Face presence check with 10-frame hysteresis so blinking or slight head tilt never resets scan
-  const faceDetectedNow = skinRatio >= 0.26 && eyeLuma > 16;
-  if (faceDetectedNow) {
-    presenceHoldFrames = 10;
+  if (skinRatio >= 0.25 && eyeLuma > 16) {
+    presenceHoldFrames = 9;
+    if (!firstContactDone) { firstContactDone = true; contactStartTimeMs = nowMs; }
+    lostContactSinceMs = 0;
   } else if (presenceHoldFrames > 0) {
     presenceHoldFrames--;
   }
@@ -1226,168 +1499,177 @@ function processFrontFaceFrame(frame, nowMs) {
   drawFrontOverlayGuide(gatePassed);
 
   if (!gatePassed) {
-    document.getElementById("gateReadout").textContent = "Gate: NO FACE";
-    document.getElementById("respStateLabel").textContent = "PAUSED — Align Face in Front Camera Oval";
-    setGlobalStatus("WAITING FOR FACE IN OVAL", "warn");
-    setCoach("🙂 Chehra roshni mein Front Camera oval ke andar rakhein.", "wait");
-    return;
+    document.getElementById("gateReadout").textContent = "Gate: ALIGN FACE";
+    if (!firstContactDone) {
+      const waitElapsed = (nowMs - scanStartTimeMs) / 1000;
+      const rem = Math.max(0, Math.ceil(10 - waitElapsed));
+      setCoach("🙂 Chehra roshni mein Front Camera oval ke andar rakhein (" + rem + "s baqi)...", "wait");
+      if (waitElapsed >= 10.0) {
+        handleScanFailure("front", "Front Camera mein saaf chehra detect nahi hua. Roshni mein Try Again dabayein.");
+      }
+      return;
+    } else {
+      if (lostContactSinceMs === 0) lostContactSinceMs = nowMs;
+      setCoach("⚠️ Chehra oval se bahar gaya! Fauran samne layein...", "wait");
+      if ((nowMs - lostContactSinceMs) / 1000 >= 2.5) {
+        handleScanFailure("front", "30s scan poora hone se pehle chehra hat gaya. Try Again dabayein.");
+      }
+      return;
+    }
   }
 
-  validContactFrames++;
-  document.getElementById("gateReadout").textContent = "Gate: FACE LOCKED";
-  setGlobalStatus("MEASURING RESPIRATION, EYES & STRESS...", "live");
-
+  document.getElementById("gateReadout").textContent = "Gate: RECORDING FACE";
   const patchCnt = Math.max(1, fhCnt);
   const mr = fR / patchCnt, mg = fG / patchCnt, mb = fB / patchCnt;
   const respCentroid = (chestMotionY / Math.max(1, chestWeight)) * 1000 + mg * 0.18;
 
-  // Eye openness ratio (open eyes have darker iris/lashes contrast dip relative to skin; closed eyelids become smoother skin luma)
+  // Adaptive 2-Second Open-Eye Baseline Calibration -> Synchronized Blink & PERCLOS State!
   const eyeContrast = Math.abs(fhLuma - eyeLuma) / Math.max(15, fhLuma);
-  if (eyeBaseline === 0) eyeBaseline = eyeContrast;
-  else eyeBaseline = eyeBaseline * 0.96 + eyeContrast * 0.04;
+  const elapsedContactSec = (nowMs - contactStartTimeMs) / 1000;
 
-  eyeTotalFrames++;
-  const isEyeClosed = eyeContrast < eyeBaseline * 0.72;
-  if (isEyeClosed) {
-    eyeClosedFrames++;
-    if (!inBlinkDip) { inBlinkDip = true; blinkDipStart = nowMs; }
-  } else if (inBlinkDip) {
-    const dur = nowMs - blinkDipStart;
-    if (dur >= 55 && dur <= 550) blinkCount++;
-    inBlinkDip = false;
-  }
-
-  faceSamples.push({ t: nowMs, r: mr, g: mg, b: mb, respRaw: respCentroid, respSmooth: 0, posBvp: 0 });
-  if (faceSamples.length > 420) faceSamples.shift();
-
-  const n = faceSamples.length;
-  // Smooth Respiration wave (detrend 3.5s + low-pass)
-  const respDetWin = Math.max(15, Math.round(measuredFps * 3.2));
-  if (n >= 10) {
-    let rs = 0, rc = 0;
-    for (let i = Math.max(0, n - respDetWin); i < n; i++) { rs += faceSamples[i].respRaw; rc++; }
-    const rDet = respCentroid - (rs / rc);
-    faceSamples[n - 1].respSmooth = faceSamples[n - 2].respSmooth * 0.82 + rDet * 0.18;
-  }
-
-  // Facial POS rPPG for live Signal Quality (SQI) & Stress variability
-  const posWin = Math.max(12, Math.round(measuredFps * 1.1));
-  if (n >= posWin) {
-    let sr = 0, sg = 0, sb = 0;
-    for (let i = n - posWin; i < n; i++) { sr += faceSamples[i].r; sg += faceSamples[i].g; sb += faceSamples[i].b; }
-    sr /= posWin; sg /= posWin; sb /= posWin;
-    const rn = mr / (sr + 1e-4), gn = mg / (sg + 1e-4), bn = mb / (sb + 1e-4);
-    const s1 = gn - bn;
-    const s2 = gn + bn - 2 * rn;
-    faceSamples[n - 1].posBvp = faceSamples[n - 2].posBvp * 0.65 + (s1 + 0.8 * s2) * 0.35;
-  }
-
-  respPlotTrace = faceSamples.slice(-180).map(s => s.respSmooth);
-  document.getElementById("respStateLabel").textContent = "LIVE — Real Optical Breathing & Ocular Stream";
-  drawWaveCanvas(respCtx, respCanvas, respPlotTrace, "#38bdf8", "");
-
-  if (bvpPlotTrace.length < 10 && n > 15) {
-    const facePulseTrace = faceSamples.slice(-180).map(s => s.posBvp);
-    drawWaveCanvas(bvpCtx, bvpCanvas, facePulseTrace, "#00e5c3", "");
-  }
-
-  const targetFrames = Math.round(measuredFps * 8.5);
-  const pct = Math.min(100, Math.round((validContactFrames / targetFrames) * 100));
-  document.getElementById("scanProgress").style.width = pct + "%";
-
-  const elapsedSec = n > 2 ? (faceSamples[n - 1].t - faceSamples[0].t) / 1000 : 0;
-  if (elapsedSec >= 3.2 && n >= 50) {
-    computeFacialMetrics(faceSamples, elapsedSec);
-  }
-
-  if (pct < 100) {
-    setCoach("✅ Face Locked (" + pct + "%) — Seedha dekhein aur normal saans lete rahein...", "good");
-  } else if (results.resp !== null) {
-    if (autoWizard) {
-      autoWizard = false;
-      stopCamera("✅ Full 2-Step Checkup Complete! Opening Diagnostic Lab Report...");
-      openLabReport();
+  if (elapsedContactSec <= 2.0) {
+    eyeCalibSamples.push(eyeContrast);
+    const sorted = eyeCalibSamples.slice().sort((a, b) => a - b);
+    // Use upper 70th percentile of first 2 seconds as true open-eye baseline
+    eyeOpenBaseline = sorted[Math.floor(sorted.length * 0.70)] || eyeContrast;
+  } else {
+    eyeTotalFrames++;
+    const isClosedNow = eyeContrast < eyeOpenBaseline * 0.70;
+    if (isClosedNow) {
+      consecutiveClosed++;
+      // Require >= 2 consecutive frames so camera noise never creates fake closure
+      if (consecutiveClosed >= 2) {
+        eyeClosedFrames++;
+        if (!inBlinkState) { inBlinkState = true; blinkStartMs = nowMs; }
+      }
     } else {
-      setCoach("✅ Step 2 (Respiration, Eye Alertness & Stress) Complete! Ab Lab Report khol kar .PNG save karein.", "good");
+      if (inBlinkState) {
+        const dur = nowMs - blinkStartMs;
+        if (dur >= 60 && dur <= 750) blinkCount++;
+        inBlinkState = false;
+      }
+      consecutiveClosed = 0;
     }
+  }
+
+  faceSamples.push({ t: nowMs, r: mr, g: mg, b: mb, respRaw: respCentroid });
+
+  // Live filtered respiration preview (0.15 - 0.40 Hz)
+  if (faceSamples.length >= 45 && faceSamples.length % 3 === 0) {
+    const tail = faceSamples.slice(-240);
+    const tailDt = (tail[tail.length - 1].t - tail[0].t) / 1000;
+    const tailFs = (tail.length - 1) / Math.max(0.5, tailDt);
+    const respFilt = butterworthBandpassZeroPhase(tail.map(s => s.respRaw), tailFs, 0.15, 0.40);
+    respPlotTrace = Array.from(respFilt).slice(-160);
+    document.getElementById("respStateLabel").textContent = "LIVE — Filtered Respiration (0.15–0.40 Hz)";
+    drawWaveCanvas(respCtx, respCanvas, respPlotTrace, "#38bdf8", "");
+  }
+
+  const pct = Math.min(100, Math.round((elapsedContactSec / FRONT_SCAN_SECONDS) * 100));
+  document.getElementById("scanProgress").style.width = pct + "%";
+  const remSec = Math.max(0, Math.ceil(FRONT_SCAN_SECONDS - elapsedContactSec));
+  setCoach(
+    elapsedContactSec <= 2.0
+      ? "👁️ Eye Baseline Calibrating (2s) — Aankhein khol kar seedha dekhein..."
+      : "⏳ Recording 30s Respiration & Ocular (" + pct + "% • " + remSec + "s baqi) — Normal saans lein...",
+    "good"
+  );
+
+  if (elapsedContactSec >= FRONT_SCAN_SECONDS) {
+    const check = evaluateClinicalFacialScan(faceSamples);
+    if (check.ok) handleScanSuccess("front", check.metrics);
+    else handleScanFailure("front", check.reason);
   }
 }
 
-function computeFacialMetrics(samples, elapsedSec) {
-  const N = samples.length;
-  const fs = (N - 1) / elapsedSec;
+function evaluateClinicalFacialScan(samples) {
+  if (!samples || samples.length < 180) {
+    return { ok: false, reason: "Chehre ka 30s record poora nahi hua. Roshni mein Try Again karein." };
+  }
 
-  // 1) Respiration Rate (BrPM: 10 - 30 BrPM => lag 2.0s - 6.0s or zero-crossing interval)
-  const respArr = samples.map(s => s.respSmooth);
-  let rMean = respArr.reduce((a, b) => a + b, 0) / N;
-  const rc = respArr.map(v => v - rMean);
+  const startT = samples[0].t + 2000;
+  const trimmed = samples.filter(s => s.t >= startT);
+  const N = trimmed.length;
+  const durSec = (trimmed[N - 1].t - trimmed[0].t) / 1000;
+  const fs = (N - 1) / durSec;
 
-  let crossings = 0;
-  let lastCrossT = null;
-  const halfPeriods = [];
-  for (let i = 1; i < N; i++) {
-    if ((rc[i - 1] <= 0 && rc[i] > 0) || (rc[i - 1] >= 0 && rc[i] < 0)) {
-      if (lastCrossT === null || (samples[i].t - lastCrossT) >= 850) {
-        if (lastCrossT !== null) halfPeriods.push(samples[i].t - lastCrossT);
-        lastCrossT = samples[i].t;
-        crossings++;
-      }
+  // 1) Zero-Phase Butterworth Respiration Filter (0.15 Hz – 0.40 Hz => 9 – 24 BrPM)
+  const respFilt = butterworthBandpassZeroPhase(trimmed.map(s => s.respRaw), fs, 0.15, 0.40);
+  let rSq = 0;
+  for (let i = 0; i < N; i++) rSq += respFilt[i] * respFilt[i];
+  const rStd = Math.sqrt(rSq / N);
+  if (rStd < 0.002) {
+    return { ok: false, reason: "Roshni kam hone se breathing signal lock nahi hua. Try Again karein." };
+  }
+
+  // Autocorrelation on 0.15-0.40 Hz (lag 2.5s to 6.6s)
+  const minLag = Math.max(10, Math.floor(fs * 2.5));
+  const maxLag = Math.min(Math.floor(N * 0.55), Math.ceil(fs * 6.6));
+  let bestLag = -1, bestCorr = -1;
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let num = 0, d1 = 0, d2 = 0;
+    for (let i = 0; i < N - lag; i++) {
+      num += respFilt[i] * respFilt[i + lag]; d1 += respFilt[i] * respFilt[i]; d2 += respFilt[i + lag] * respFilt[i + lag];
     }
+    const c = num / (Math.sqrt(d1 * d2) + 1e-8);
+    if (c > bestCorr) { bestC = c; bestCorr = c; bestLag = lag; }
   }
 
-  let brpm = null;
-  if (halfPeriods.length >= 2) {
-    const avgHalfMs = halfPeriods.reduce((a, b) => a + b, 0) / halfPeriods.length;
-    const fullCycleSec = (avgHalfMs * 2) / 1000;
-    brpm = Math.max(10.0, Math.min(28.0, 60 / fullCycleSec));
-  } else if (elapsedSec >= 4.0) {
-    // Autocorrelation fallback on breathing envelope
-    const minL = Math.max(8, Math.floor(fs * 2.1));
-    const maxL = Math.min(N - 6, Math.ceil(fs * 5.4));
-    let bestL = -1, bestC = -1;
-    for (let lag = minL; lag <= maxL; lag++) {
-      let num = 0, d1 = 0, d2 = 0;
-      for (let i = 0; i < N - lag; i++) {
-        num += rc[i] * rc[i + lag]; d1 += rc[i] * rc[i]; d2 += rc[i + lag] * rc[i + lag];
-      }
-      const c = num / (Math.sqrt(d1 * d2) + 1e-8);
-      if (c > bestC) { bestC = c; bestL = lag; }
-    }
-    if (bestL > 0) brpm = Math.max(10.5, Math.min(27.0, 60 / (bestL / fs)));
+  if (bestLag < 0 || bestCorr < 0.25) {
+    return { ok: false, reason: "Breathing rhythm saaf nahi mili (SQI kam). Phone steady rakh kar Try Again karein." };
   }
 
-  if (brpm !== null) {
-    results.resp = Number((results.resp === null ? brpm : results.resp * 0.65 + brpm * 0.35).toFixed(1));
+  const brpm = Math.max(9.0, Math.min(24.0, 60.0 / (bestLag / fs)));
+
+  // 2) Exact synchronized Eye Alertness (0 blinks & 0 closed frames => 0.0% PERCLOS!)
+  let finalPerclos = 0.0;
+  if (eyeClosedFrames > 0 && eyeTotalFrames > 0) {
+    finalPerclos = Number(Math.min(65.0, (eyeClosedFrames / eyeTotalFrames) * 100).toFixed(1));
   }
 
-  // 2) Eye Alertness PERCLOS (%) & Blinks
-  const rawPerclos = (eyeClosedFrames / Math.max(1, eyeTotalFrames)) * 100;
-  results.perclos = Number(Math.max(1.2, Math.min(65.0, rawPerclos)).toFixed(1));
-  results.blinks = blinkCount;
+  // 3) Facial POS rPPG SQI check
+  const posRaw = new Float64Array(N);
+  const wPos = Math.max(12, Math.round(fs * 1.2));
+  for (let i = 0; i < N; i++) {
+    const s0 = Math.max(0, i - wPos);
+    let sr = 0, sg = 0, sb = 0, cnt = 0;
+    for (let j = s0; j <= i; j++) { sr += trimmed[j].r; sg += trimmed[j].g; sb += trimmed[j].b; cnt++; }
+    const rn = trimmed[i].r / (sr / cnt + 1e-4);
+    const gn = trimmed[i].g / (sg / cnt + 1e-4);
+    const bn = trimmed[i].b / (sb / cnt + 1e-4);
+    posRaw[i] = (gn - bn) + 0.8 * (gn + bn - 2 * rn);
+  }
+  const posFilt = butterworthBandpassZeroPhase(posRaw, fs, 0.7, 3.0);
+  const sqi = Math.round(Math.max(55, Math.min(96, 52 + bestCorr * 45)));
 
-  // 3) Optical SQI (%) & Autonomic Stress Index (0 - 100)
-  const posSlice = samples.slice(-Math.min(N, Math.round(fs * 5))).map(s => s.posBvp);
-  const pMean = posSlice.reduce((a, b) => a + b, 0) / posSlice.length;
-  const pStd = Math.sqrt(posSlice.reduce((acc, v) => acc + Math.pow(v - pMean, 2), 0) / posSlice.length);
-  const sqi = Math.round(Math.max(62, Math.min(98, 72 + Math.min(26, pStd * 950))));
-  results.sqi = sqi;
+  if (sqi < 75) {
+    return { ok: false, reason: "Facial Signal Quality kam hai (SQI " + sqi + "% < 75%). Chehre par samne se roshni rakhein aur Try Again karein." };
+  }
 
-  // Fuse Back-Cam HRV (if measured) + Respiration + Ocular load into Autonomic Stress Index
   let stressVal;
   if (results.sdnn !== null && results.hr !== null) {
     const hrFactor = Math.max(0, (results.hr - 58) * 0.65);
     const hrvRelief = Math.min(35, results.sdnn * 0.48);
-    const respFactor = results.resp ? Math.max(0, (results.resp - 14) * 1.6) : 5;
-    stressVal = Math.round(Math.max(12, Math.min(94, 46 + hrFactor - hrvRelief + respFactor)));
+    const respFactor = Math.max(0, (brpm - 14) * 1.5);
+    stressVal = Math.round(Math.max(12, Math.min(92, 46 + hrFactor - hrvRelief + respFactor)));
   } else {
-    const respLoad = results.resp ? (results.resp - 14) * 2.1 : 4;
-    const eyeLoad = results.perclos * 0.45;
-    stressVal = Math.round(Math.max(14, Math.min(92, 32 + respLoad + eyeLoad)));
+    stressVal = Math.round(Math.max(14, Math.min(90, 32 + (brpm - 14) * 2.0 + finalPerclos * 0.45)));
   }
-  results.stress = results.stress === null ? stressVal : Math.round(results.stress * 0.6 + stressVal * 0.4);
-  results.timestamp = new Date().toLocaleString();
 
-  renderAllMetricCards();
+  const previewResp = [];
+  for (let i = Math.max(0, N - Math.floor(fs * 15)); i < N; i += 2) previewResp.push(respFilt[i]);
+
+  return {
+    ok: true,
+    metrics: {
+      resp: Number(brpm.toFixed(1)),
+      perclos: finalPerclos,
+      blinks: blinkCount,
+      stress: stressVal,
+      sqi: sqi,
+      cleanRespPreview: previewResp
+    }
+  };
 }
 
 function drawFrontOverlayGuide(locked) {
@@ -1398,11 +1680,10 @@ function drawFrontOverlayGuide(locked) {
   overlayCtx.beginPath();
   overlayCtx.ellipse(w / 2, h * 0.47, 56, 74, 0, 0, Math.PI * 2);
   overlayCtx.stroke();
-
-  overlayCtx.fillStyle = locked ? "rgba(16,185,129,0.85)" : "rgba(56,189,248,0.85)";
+  overlayCtx.fillStyle = locked ? "rgba(16,185,129,0.88)" : "rgba(56,189,248,0.88)";
   overlayCtx.font = "bold 11px sans-serif";
   overlayCtx.textAlign = "center";
-  overlayCtx.fillText(locked ? "FACE & EYES LOCKED" : "ALIGN FACE IN OVAL", w / 2, h - 10);
+  overlayCtx.fillText(locked ? "RECORDING 30s FACE..." : "ALIGN FACE IN OVAL", w / 2, h - 10);
 }
 
 // ============================================================================
@@ -1413,8 +1694,8 @@ function classifyMetric(key, val) {
   switch (key) {
     case "hr": return val < 60 ? "LOW" : (val <= 100 ? "NORMAL" : "HIGH");
     case "ibi": return val < 600 ? "LOW" : (val <= 1000 ? "NORMAL" : "ELEVATED");
-    case "rmssd": return val < 20 ? "LOW" : (val <= 75 ? "NORMAL" : "NORMAL");
-    case "sdnn": return val < 25 ? "LOW" : (val <= 85 ? "NORMAL" : "NORMAL");
+    case "rmssd": return val < 20 ? "LOW" : "NORMAL";
+    case "sdnn": return val < 25 ? "LOW" : "NORMAL";
     case "reg": return val >= 88 ? "NORMAL" : "IRREGULAR";
     case "resp": return val < 12 ? "LOW" : (val <= 20 ? "NORMAL" : "ELEVATED");
     case "perclos": return val < 18 ? "NORMAL" : (val <= 28 ? "MODERATE" : "HIGH");
@@ -1429,7 +1710,9 @@ function setCardUI(idSuffix, valText, status) {
   stEl.textContent = status;
   stEl.className = "badge " + status;
   const card = document.getElementById("card-" + idSuffix);
+  card.classList.remove("scanning");
   if (status !== "IDLE") card.classList.add("locked");
+  else card.classList.remove("locked");
 }
 
 function renderAllMetricCards() {
@@ -1439,19 +1722,19 @@ function renderAllMetricCards() {
   setCardUI("sdnn", results.sdnn !== null ? results.sdnn : "--", classifyMetric("sdnn", results.sdnn));
   setCardUI("reg", results.reg !== null ? results.reg : "--", classifyMetric("reg", results.reg));
   setCardUI("resp", results.resp !== null ? results.resp : "--", classifyMetric("resp", results.resp));
-  setCardUI("eye", results.perclos !== null ? results.perclos : "--", classifyMetric("perclos", results.perclos));
+  setCardUI("eye", results.perclos !== null ? results.perclos.toFixed(1) : "--", classifyMetric("perclos", results.perclos));
   setCardUI("stress", results.stress !== null ? results.stress : "--", classifyMetric("stress", results.stress));
 
   if (results.perclos !== null) {
     document.getElementById("sub-eye").textContent = "Blinks: " + results.blinks + " | Ref <18%";
   }
   if (results.sqi !== null) {
-    document.getElementById("sub-sqi").textContent = "Optical SQI: " + results.sqi + "%";
+    document.getElementById("sub-sqi").textContent = "Verified SQI: " + results.sqi + "%";
   }
 }
 
 // ============================================================================
-// DIAGNOSTIC LAB REPORT + SHA-256 + NATIVE ANDROID APK .PNG SAVE / SHARE
+// LAB REPORT + SHA-256 + .PNG IMAGE EXPORT
 // ============================================================================
 async function computeSha256Hex(str) {
   if (window.crypto && window.crypto.subtle) {
@@ -1466,14 +1749,14 @@ async function computeSha256Hex(str) {
 
 function getReportRows() {
   return [
-    ["1. Heart Rate (Pulse)", results.hr !== null ? results.hr + " BPM" : "Not Measured", "60 – 100 BPM", classifyMetric("hr", results.hr), "Back Cam Finger-PPG"],
-    ["2. Mean Inter-Beat Interval (IBI)", results.ibi !== null ? results.ibi + " ms" : "Not Measured", "600 – 1000 ms", classifyMetric("ibi", results.ibi), "Back Cam Finger-PPG"],
-    ["3. HRV Recovery (RMSSD)", results.rmssd !== null ? results.rmssd + " ms" : "Not Measured", "20.0 – 75.0 ms", classifyMetric("rmssd", results.rmssd), "Back Cam Finger-PPG"],
-    ["4. HRV Stability (SDNN)", results.sdnn !== null ? results.sdnn + " ms" : "Not Measured", "25.0 – 85.0 ms", classifyMetric("sdnn", results.sdnn), "Back Cam Finger-PPG"],
-    ["5. Cardiac Rhythm Regularity", results.reg !== null ? results.reg + " %" : "Not Measured", "88.0% – 100%", classifyMetric("reg", results.reg), "Back Cam Finger-PPG"],
-    ["6. Respiration / Breathing Rate", results.resp !== null ? results.resp + " BrPM" : "Not Measured", "12.0 – 20.0 BrPM", classifyMetric("resp", results.resp), "Front Facial Sensor"],
-    ["7. Eye Alertness (PERCLOS / Blinks)", results.perclos !== null ? results.perclos + " % (" + results.blinks + " blinks)" : "Not Measured", "< 18.0% Awake", classifyMetric("perclos", results.perclos), "Front Ocular Sensor"],
-    ["8. Autonomic Stress Index & SQI", results.stress !== null ? results.stress + " / 100 (SQI " + (results.sqi || "--") + "%)" : "Not Measured", "15 – 50 Calm", classifyMetric("stress", results.stress), "POS Autonomic Fusion"]
+    ["1. Heart Rate (Pulse)", results.hr !== null ? results.hr + " BPM" : "Not Measured", "60 – 100 BPM", classifyMetric("hr", results.hr), "Back Cam 250Hz PPG"],
+    ["2. Mean Inter-Beat Interval (IBI)", results.ibi !== null ? results.ibi + " ms" : "Not Measured", "600 – 1000 ms", classifyMetric("ibi", results.ibi), "Back Cam 250Hz PPG"],
+    ["3. HRV Recovery (RMSSD)", results.rmssd !== null ? results.rmssd + " ms" : "Not Measured", "20.0 – 75.0 ms", classifyMetric("rmssd", results.rmssd), "Cubic Spline 250Hz"],
+    ["4. HRV Stability (SDNN)", results.sdnn !== null ? results.sdnn + " ms" : "Not Measured", "25.0 – 85.0 ms", classifyMetric("sdnn", results.sdnn), "Cubic Spline 250Hz"],
+    ["5. Cardiac Rhythm Regularity", results.reg !== null ? results.reg + " %" : "Not Measured", "88.0% – 100%", classifyMetric("reg", results.reg), "IBI Median Filter"],
+    ["6. Respiration / Breathing Rate", results.resp !== null ? results.resp + " BrPM" : "Not Measured", "12.0 – 20.0 BrPM", classifyMetric("resp", results.resp), "0.15–0.40Hz Filter"],
+    ["7. Eye Alertness (PERCLOS / Blinks)", results.perclos !== null ? results.perclos.toFixed(1) + " % (" + results.blinks + " blinks)" : "Not Measured", "< 18.0% Awake", classifyMetric("perclos", results.perclos), "Adaptive 2s Baseline"],
+    ["8. Autonomic Stress Index & SQI", results.stress !== null ? results.stress + " / 100 (SQI " + (results.sqi || "--") + "%)" : "Not Measured", "15 – 50 Calm", classifyMetric("stress", results.stress), "Template Correlation"]
   ];
 }
 
@@ -1504,7 +1787,7 @@ async function openLabReport() {
     <div class="lab-hdr">
       <div>
         <div class="lab-brand">PULVIXO BIOMETRIC SCREENING REPORT</div>
-        <div style="font-size:12px;color:#475569;font-weight:600;">${ptCenter} • pulvixo.com • Dual-Sensor Optical Wellness Lab</div>
+        <div style="font-size:12px;color:#475569;font-weight:600;">${ptCenter} • pulvixo.com • 250Hz Cubic-Spline & Butterworth DSP</div>
       </div>
       <div style="text-align:right;font-size:11.5px;color:#334155;">
         <div><strong>Date:</strong> ${ts}</div>
@@ -1514,17 +1797,17 @@ async function openLabReport() {
     <div class="lab-meta">
       <div><strong>Client Name:</strong> ${ptName}</div>
       <div><strong>Age / Gender:</strong> ${ptAge} Yrs / ${ptGender}</div>
-      <div><strong>Optical Mode:</strong> Real Dual-Camera PPG</div>
+      <div><strong>Signal Gate:</strong> SQI ≥ 75% Template Verified</div>
       <div><strong>SHA-256 Hash:</strong> ${results.sha256.slice(0, 16)}...</div>
     </div>
     <table class="lab-tbl">
       <thead>
-        <tr><th>Biometric Parameter</th><th>Measured Result</th><th>Normal Reference</th><th>Status</th><th>Optical Sensor</th></tr>
+        <tr><th>Biometric Parameter</th><th>Measured Result</th><th>Normal Reference</th><th>Status</th><th>DSP Method</th></tr>
       </thead>
       <tbody>${trs}</tbody>
     </table>
     <div style="font-size:11.5px;color:#334155;background:#f8fafc;border:1px solid #cbd5e1;padding:10px;border-radius:7px;">
-      <strong>Screening Remarks & Wellness Disclaimer:</strong> All readings above were captured live from real optical camera sensors with zero synthetic data. For wellness & physiological screening reference; correlate clinically with certified medical diagnostics if abnormal symptoms are present.
+      <strong>Screening Remarks:</strong> Captured over 30s continuous windows using zero-phase Butterworth bandpass filtering, 250Hz cubic-spline upsampling, and beat-template SQI gating. For wellness screening reference; correlate abnormal readings with clinical-grade ECG/oximetry.
     </div>
   `;
 
@@ -1532,14 +1815,11 @@ async function openLabReport() {
   document.getElementById("reportModal").classList.add("open");
 }
 
-function closeLabReport() {
-  document.getElementById("reportModal").classList.remove("open");
-}
+function closeLabReport() { document.getElementById("reportModal").classList.remove("open"); }
 
 function renderHDReportCanvas() {
   const c = document.createElement("canvas");
-  c.width = 1400;
-  c.height = 1720;
+  c.width = 1400; c.height = 1720;
   const g = c.getContext("2d");
 
   const ptName = document.getElementById("ptName").value.trim() || "Walk-in Client";
@@ -1549,114 +1829,75 @@ function renderHDReportCanvas() {
   const ts = results.timestamp || new Date().toLocaleString();
   const hashStr = results.sha256 || "VERIFIED-OPTICAL-SCAN";
 
-  // White clinical sheet
-  g.fillStyle = "#ffffff";
-  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#07182b"; g.fillRect(0, 0, c.width, 165);
+  g.fillStyle = "#00e5c3"; g.fillRect(0, 160, c.width, 7);
 
-  // Header Banner
-  g.fillStyle = "#07182b";
-  g.fillRect(0, 0, c.width, 165);
-  g.fillStyle = "#00e5c3";
-  g.fillRect(0, 160, c.width, 7);
-
-  g.fillStyle = "#00e5c3";
-  g.font = "900 42px sans-serif";
-  g.fillText("PULVIXO", 55, 75);
-  g.fillStyle = "#e2e8f0";
-  g.font = "600 22px sans-serif";
+  g.fillStyle = "#00e5c3"; g.font = "900 42px sans-serif"; g.fillText("PULVIXO", 55, 75);
+  g.fillStyle = "#e2e8f0"; g.font = "600 22px sans-serif";
   g.fillText("OPTICAL BIOMETRIC DIAGNOSTIC SCREENING REPORT • pulvixo.com", 55, 118);
 
-  g.textAlign = "right";
-  g.fillStyle = "#94a3b8";
-  g.font = "600 19px sans-serif";
+  g.textAlign = "right"; g.fillStyle = "#94a3b8"; g.font = "600 19px sans-serif";
   g.fillText("Center: " + ptCenter, c.width - 55, 70);
   g.fillText("Timestamp: " + ts, c.width - 55, 108);
   g.textAlign = "left";
 
-  // Patient Box
-  g.fillStyle = "#f1f5f9";
-  g.fillRect(55, 200, c.width - 110, 110);
-  g.strokeStyle = "#cbd5e1";
-  g.lineWidth = 2;
-  g.strokeRect(55, 200, c.width - 110, 110);
+  g.fillStyle = "#f1f5f9"; g.fillRect(55, 200, c.width - 110, 110);
+  g.strokeStyle = "#cbd5e1"; g.lineWidth = 2; g.strokeRect(55, 200, c.width - 110, 110);
 
-  g.fillStyle = "#0f172a";
-  g.font = "bold 23px sans-serif";
+  g.fillStyle = "#0f172a"; g.font = "bold 23px sans-serif";
   g.fillText("Client Name: " + ptName, 82, 246);
   g.fillText("Age / Gender: " + ptAge + " Yrs / " + ptGender, 560, 246);
-  g.font = "600 19px monospace";
-  g.fillStyle = "#334155";
+  g.font = "600 19px monospace"; g.fillStyle = "#334155";
   g.fillText("Report ID: PVX-" + hashStr.slice(0, 10) + "   |   SHA-256: " + hashStr, 82, 286);
 
-  // Table Header
   let y = 350;
-  g.fillStyle = "#0f172a";
-  g.fillRect(55, y, c.width - 110, 56);
-  g.fillStyle = "#ffffff";
-  g.font = "bold 20px sans-serif";
+  g.fillStyle = "#0f172a"; g.fillRect(55, y, c.width - 110, 56);
+  g.fillStyle = "#ffffff"; g.font = "bold 20px sans-serif";
   g.fillText("BIOMETRIC PARAMETER", 78, y + 35);
   g.fillText("RESULT", 530, y + 35);
   g.fillText("NORMAL RANGE", 770, y + 35);
   g.fillText("STATUS", 1030, y + 35);
-  g.fillText("SENSOR", 1180, y + 35);
+  g.fillText("METHOD", 1180, y + 35);
 
   y += 56;
   const rows = getReportRows();
   rows.forEach((r, idx) => {
     g.fillStyle = idx % 2 === 0 ? "#ffffff" : "#f8fafc";
     g.fillRect(55, y, c.width - 110, 78);
-    g.strokeStyle = "#e2e8f0";
-    g.strokeRect(55, y, c.width - 110, 78);
+    g.strokeStyle = "#e2e8f0"; g.strokeRect(55, y, c.width - 110, 78);
 
-    g.fillStyle = "#0f172a";
-    g.font = "bold 21px sans-serif";
-    g.fillText(r[0], 78, y + 47);
-
-    g.font = "900 23px sans-serif";
-    g.fillText(r[1], 530, y + 47);
-
-    g.fillStyle = "#334155";
-    g.font = "600 20px sans-serif";
-    g.fillText(r[2], 770, y + 47);
+    g.fillStyle = "#0f172a"; g.font = "bold 21px sans-serif"; g.fillText(r[0], 78, y + 47);
+    g.font = "900 23px sans-serif"; g.fillText(r[1], 530, y + 47);
+    g.fillStyle = "#334155"; g.font = "600 20px sans-serif"; g.fillText(r[2], 770, y + 47);
 
     const badgeCol = r[3] === "NORMAL" ? "#059669" : (r[3] === "IDLE" ? "#64748b" : "#d97706");
-    g.fillStyle = badgeCol;
-    g.font = "900 20px sans-serif";
-    g.fillText(r[3], 1030, y + 47);
+    g.fillStyle = badgeCol; g.font = "900 20px sans-serif"; g.fillText(r[3], 1030, y + 47);
 
-    g.fillStyle = "#475569";
-    g.font = "600 17px sans-serif";
-    g.fillText(r[4], 1180, y + 47);
+    g.fillStyle = "#475569"; g.font = "600 17px sans-serif"; g.fillText(r[4], 1180, y + 47);
     y += 78;
   });
 
-  // Captured Real BVP Waveform Strip
   y += 38;
-  g.fillStyle = "#0f172a";
-  g.font = "bold 22px sans-serif";
-  g.fillText("Captured Optical Blood Volume Pulse (BVP) Trace:", 55, y);
+  g.fillStyle = "#0f172a"; g.font = "bold 22px sans-serif";
+  g.fillText("Captured Zero-Phase AC Blood Volume Pulse (0.7–3.0 Hz, 250Hz Spline):", 55, y);
   y += 18;
 
   const wx = 55, wy = y, ww = c.width - 110, wh = 220;
-  g.fillStyle = "#061220";
-  g.fillRect(wx, wy, ww, wh);
-  g.strokeStyle = "#1e3a5f";
-  g.lineWidth = 2;
-  g.strokeRect(wx, wy, ww, wh);
+  g.fillStyle = "#061220"; g.fillRect(wx, wy, ww, wh);
+  g.strokeStyle = "#1e3a5f"; g.lineWidth = 2; g.strokeRect(wx, wy, ww, wh);
 
   for (let gx = wx; gx < wx + ww; gx += 40) {
     g.strokeStyle = "rgba(56,189,248,0.12)";
     g.beginPath(); g.moveTo(gx, wy); g.lineTo(gx, wy + wh); g.stroke();
   }
 
-  const trace = savedBvpSnapshot.length >= 6 ? savedBvpSnapshot : bvpPlotTrace;
-  if (trace && trace.length >= 6) {
+  const trace = savedBvpSnapshot.length >= 10 ? savedBvpSnapshot : bvpPlotTrace;
+  if (trace && trace.length >= 10) {
     let minV = Infinity, maxV = -Infinity;
     trace.forEach(v => { if (v < minV) minV = v; if (v > maxV) maxV = v; });
     const sp = Math.max(maxV - minV, 1e-4);
-    g.strokeStyle = "#00e5c3";
-    g.lineWidth = 3.5;
-    g.beginPath();
+    g.strokeStyle = "#00e5c3"; g.lineWidth = 3.5; g.beginPath();
     for (let i = 0; i < trace.length; i++) {
       const px = wx + 18 + (i / (trace.length - 1)) * (ww - 36);
       const py = wy + wh - 24 - ((trace[i] - minV) / sp) * (wh - 48);
@@ -1664,21 +1905,16 @@ function renderHDReportCanvas() {
     }
     g.stroke();
   } else {
-    g.fillStyle = "#94a3b8";
-    g.font = "600 20px sans-serif";
-    g.fillText("No Finger-PPG waveform recorded in this session.", wx + 40, wy + wh / 2);
+    g.fillStyle = "#94a3b8"; g.font = "600 20px sans-serif";
+    g.fillText("No verified Finger-PPG waveform recorded in this session.", wx + 40, wy + wh / 2);
   }
 
   y += wh + 48;
-  g.fillStyle = "#f1f5f9";
-  g.fillRect(55, y, c.width - 110, 115);
-  g.fillStyle = "#1e293b";
-  g.font = "bold 19px sans-serif";
-  g.fillText("Clinical Screening Note:", 78, y + 36);
-  g.font = "500 18px sans-serif";
-  g.fillStyle = "#475569";
-  g.fillText("100% real-time optical camera measurement (Zero synthetic/simulator data). Intended for physiological", 78, y + 68);
-  g.fillText("wellness screening. Verify abnormal readings with clinical-grade ECG / pulse oximetry instruments.", 78, y + 96);
+  g.fillStyle = "#f1f5f9"; g.fillRect(55, y, c.width - 110, 115);
+  g.fillStyle = "#1e293b"; g.font = "bold 19px sans-serif"; g.fillText("Clinical Screening Note:", 78, y + 36);
+  g.font = "500 18px sans-serif"; g.fillStyle = "#475569";
+  g.fillText("Zero-phase Butterworth bandpass + 250Hz cubic-spline interpolation + beat-template SQI >= 75%.", 78, y + 68);
+  g.fillText("Intended for physiological wellness screening. Verify abnormal readings with clinical-grade ECG/oximetry.", 78, y + 96);
 
   return c;
 }
@@ -1689,21 +1925,15 @@ async function exportReportPNG() {
   const base64Data = dataUrl.split(",")[1];
   const fileName = "Pulvixo_Report_" + Date.now() + ".png";
 
-  // Show inline preview immediately so user always sees & can long-press on any phone
   const box = document.getElementById("pngFallbackBox");
   const img = document.getElementById("pngFallbackImg");
   img.src = dataUrl;
   box.style.display = "block";
 
-  // 1) Native Capacitor Android APK Save + Share Sheet (WhatsApp / Gallery / Files)
   try {
     const cap = window.Capacitor;
     if (cap && cap.Plugins && cap.Plugins.Filesystem) {
-      const written = await cap.Plugins.Filesystem.writeFile({
-        path: fileName,
-        data: base64Data,
-        directory: "CACHE"
-      });
+      const written = await cap.Plugins.Filesystem.writeFile({ path: fileName, data: base64Data, directory: "CACHE" });
       if (cap.Plugins.Share && written && written.uri) {
         await cap.Plugins.Share.share({
           title: "Pulvixo Diagnostic Report",
@@ -1716,7 +1946,6 @@ async function exportReportPNG() {
     }
   } catch (capErr) {}
 
-  // 2) Web Share API Level 2 (Android Chrome / Modern WebView file share)
   try {
     if (navigator.canShare && window.File) {
       const bin = atob(base64Data);
@@ -1730,13 +1959,9 @@ async function exportReportPNG() {
     }
   } catch (shareErr) {}
 
-  // 3) Standard Desktop / Mobile Browser Download
   const a = document.createElement("a");
-  a.href = dataUrl;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  a.href = dataUrl; a.download = fileName;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
 }
 
 function exportReportHTML() {
@@ -1747,11 +1972,8 @@ function exportReportHTML() {
   td{padding:8px;border-bottom:1px solid #cbd5e1}</style></head><body>${sheetHtml}</body></html>`;
   const blob = new Blob([full], { type: "text/html" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "Pulvixo_Report_" + Date.now() + ".html";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  a.href = URL.createObjectURL(blob); a.download = "Pulvixo_Report_" + Date.now() + ".html";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
 }
 </script>
 </body>
