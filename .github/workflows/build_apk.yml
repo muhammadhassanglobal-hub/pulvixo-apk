@@ -2,7 +2,9 @@ name: Build Pulvixo Official Android APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 jobs:
@@ -24,136 +26,33 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Prepare Capacitor Project & Install Plugins
+      - name: Create Capacitor Project
         run: |
-          python3 - << 'PY'
-          import glob, json, os
-
-          pkg = {"name": "pulvixo-app", "version": "4.0.0", "private": True}
-          with open("package.json", "w", encoding="utf-8") as f:
-              json.dump(pkg, f, indent=2)
-
-          html_file = "pulvixo_app.html"
-          if not os.path.exists(html_file):
-              matches = glob.glob("*.html")
-              assert matches, "No HTML file found in repository!"
-              html_file = matches[0]
-
-          with open(html_file, "r", encoding="utf-8") as f:
-              html = f.read()
-
-          native_png_hook = """if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
-                var b64 = c.toDataURL("image/png").split(",")[1];
-                window.Capacitor.Plugins.Filesystem.writeFile({ path: fileName, data: b64, directory: "CACHE" }).then(function(saved) {
-                  toast("Report Ready — Save to Phone or Share on WhatsApp!");
-                  return window.Capacitor.Plugins.Share.share({ title: fileName, url: saved.uri, dialogTitle: "Save or Share Pulvixo Report (.PNG)" });
-                }).catch(function(err) { toast("Save Error: " + err); });
-              } else if (c.toBlob) {"""
-
-          if "if (c.toBlob) {" in html:
-              html = html.replace("if (c.toBlob) {", native_png_hook, 1)
-
-          os.makedirs("mobile_www", exist_ok=True)
-          with open("mobile_www/index.html", "w", encoding="utf-8") as f:
-              f.write(html)
-
-          cap_cfg = {
-              "appId": "com.pulvixo.biometrics",
-              "appName": "Pulvixo",
-              "webDir": "mobile_www",
-              "android": {"allowMixedContent": True}
-          }
-          with open("capacitor.config.json", "w", encoding="utf-8") as f:
-              json.dump(cap_cfg, f, indent=2)
-          PY
-
-          npm install @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0 "@capacitor/filesystem@^6.0.0" "@capacitor/share@^6.0.0"
+          rm -rf www android capacitor.config.json capacitor.config.ts package.json package-lock.json
+          mkdir -p www
+          cp pulvixo_app.html www/index.html
+          npm init -y
+          npm install @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0 @capacitor/filesystem@6.0.0 @capacitor/share@6.0.0
+          node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"com.pulvixo.app",appName:"Pulvixo",webDir:"www",server:{androidScheme:"https"},android:{allowMixedContent:true}},null,2))'
           npx cap add android
           npx cap sync android
 
-      - name: Inject Camera/Flashlight Permissions & Custom Pulvixo Icons
+      - name: Configure Android Permissions and Theme
         run: |
-          python3 - << 'PY'
-          import glob, os, shutil, struct, zlib
+          node -e 'const fs=require("fs"),p="android/app/src/main/AndroidManifest.xml";let x=fs.readFileSync(p,"utf8");const tags="<uses-permission android:name=\"android.permission.CAMERA\" />\n<uses-permission android:name=\"android.permission.FLASHLIGHT\" />\n<uses-permission android:name=\"android.permission.VIBRATE\" />\n<uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" android:maxSdkVersion=\"29\" />\n<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n<uses-feature android:name=\"android.hardware.camera.flash\" android:required=\"false\" />\n";if(!x.includes("android.permission.CAMERA")){fs.writeFileSync(p,x.replace("</manifest>",tags+"</manifest>"));}'
+          node -e 'const fs=require("fs"),bg="android/app/src/main/res/values/ic_launcher_background.xml";if(fs.existsSync(bg)){fs.writeFileSync(bg,fs.readFileSync(bg,"utf8").replace("#FFFFFF","#06131F"));}'
 
-          manifest_path = "android/app/src/main/AndroidManifest.xml"
-          with open(manifest_path, "r", encoding="utf-8") as f:
-              xml = f.read()
-
-          perms = """
-              <uses-permission android:name="android.permission.CAMERA" />
-              <uses-permission android:name="android.permission.FLASHLIGHT" />
-              <uses-feature android:name="android.hardware.camera" android:required="false" />
-              <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-              <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
-              <uses-feature android:name="android.hardware.camera.front" android:required="false" />
-          </manifest>"""
-
-          if "android.permission.CAMERA" not in xml:
-              xml = xml.replace("</manifest>", perms)
-              with open(manifest_path, "w", encoding="utf-8") as f:
-                  f.write(xml)
-
-          def write_pulvixo_png(path, size):
-              glyph = [
-                  "111001001",
-                  "100101001",
-                  "111000110",
-                  "100001001",
-                  "100001001",
-              ]
-              rows = []
-              pad = size // 8
-              border = max(3, size // 18)
-              for y in range(size):
-                  row = bytearray()
-                  for x in range(size):
-                      in_box = (pad <= x < size - pad) and (pad <= y < size - pad)
-                      in_inner = (pad + border <= x < size - pad - border) and (pad + border <= y < size - pad - border)
-                      gx = int(((x - size * 0.23) / (size * 0.54)) * 9)
-                      gy = int(((y - size * 0.33) / (size * 0.34)) * 5)
-                      on_px = (0 <= gx < 9) and (0 <= gy < 5) and (size * 0.23 <= x < size * 0.77) and (size * 0.33 <= y < size * 0.67) and (glyph[gy][gx] == "1")
-                      if on_px:
-                          row.extend((52, 211, 153))
-                      elif in_inner:
-                          row.extend((5, 9, 20))
-                      elif in_box:
-                          row.extend((16, 185, 129))
-                      else:
-                          row.extend((11, 19, 36))
-                  rows.append(b"\x00" + bytes(row))
-              raw = b"".join(rows)
-              def chunk(t, d):
-                  return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-              ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
-              with open(path, "wb") as f:
-                  f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
-
-          anydpi = "android/app/src/main/res/mipmap-anydpi-v26"
-          if os.path.exists(anydpi):
-              shutil.rmtree(anydpi)
-
-          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-          for density, px in sizes.items():
-              for fname in glob.glob(f"android/app/src/main/res/mipmap-{density}*/ic_launcher*.png"):
-                  write_pulvixo_png(fname, px)
-          print("Permissions & Custom PX Icons Ready!")
-          PY
-
-      - name: Build Official Offline Android APK with Gradle
+      - name: Build Official Android APK
         run: |
-          if [ -n "$ANDROID_HOME" ]; then
-            echo "sdk.dir=$ANDROID_HOME" > android/local.properties
-          fi
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           chmod +x android/gradlew
           cd android
           ./gradlew assembleDebug --no-daemon --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk ../Pulvixo_Official.apk
+          cd ..
+          cp android/app/build/outputs/apk/debug/app-debug.apk Pulvixo_Official.apk
 
-      - name: Upload Ready Pulvixo APK
+      - name: Upload Pulvixo APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Pulvixo-Android-APK
