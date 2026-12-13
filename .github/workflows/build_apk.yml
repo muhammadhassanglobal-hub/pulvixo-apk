@@ -1,0 +1,131 @@
+name: Build Pulvixo Official Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Capacitor & Native Share/Filesystem Plugins
+        run: |
+          mkdir -p mobile_www
+          npm init -y
+          npm install @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0 @capacitor/filesystem@6.0.1 @capacitor/share@6.0.2
+          pip install pillow
+
+      - name: Prepare App HTML, Capacitor Config, Icons & Android Permissions
+        run: |
+          python3 - << 'PY'
+          import glob, json, os, shutil
+          from PIL import Image, ImageDraw, ImageFont
+
+          with open("pulvixo_app.html", "r", encoding="utf-8") as f:
+              html = f.read()
+
+          # Enable native Android APK .PNG Save & WhatsApp Share sheet
+          native_png_hook = """if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
+                var b64 = c.toDataURL("image/png").split(",")[1];
+                window.Capacitor.Plugins.Filesystem.writeFile({ path: fileName, data: b64, directory: "CACHE" }).then(function(saved) {
+                  toast("Report Ready — Save to Phone or Share on WhatsApp!");
+                  return window.Capacitor.Plugins.Share.share({ title: fileName, url: saved.uri, dialogTitle: "Save or Share Pulvixo Report (.PNG)" });
+                }).catch(function(err) { toast("Save Error: " + err); });
+              } else if (c.toBlob) {"""
+
+          if "if (c.toBlob) {" in html:
+              html = html.replace("if (c.toBlob) {", native_png_hook, 1)
+
+          os.makedirs("mobile_www", exist_ok=True)
+          with open("mobile_www/index.html", "w", encoding="utf-8") as f:
+              f.write(html)
+
+          cap_cfg = {
+              "appId": "com.pulvixo.biometrics",
+              "appName": "Pulvixo",
+              "webDir": "mobile_www",
+              "android": {"allowMixedContent": True}
+          }
+          with open("capacitor.config.json", "w", encoding="utf-8") as f:
+              json.dump(cap_cfg, f, indent=2)
+          PY
+
+          npx cap add android
+          npx cap sync android
+
+          python3 - << 'PY'
+          import glob, os, shutil
+          from PIL import Image, ImageDraw, ImageFont
+
+          # 1. Inject Camera & Flashlight permissions into AndroidManifest.xml
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              xml = f.read()
+
+          perms = """
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.FLASHLIGHT" />
+              <uses-feature android:name="android.hardware.camera" android:required="false" />
+              <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+              <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
+              <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+          </manifest>"""
+
+          if "android.permission.CAMERA" not in xml:
+              xml = xml.replace("</manifest>", perms)
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(xml)
+
+          # 2. Generate custom Pulvixo (PX) Launcher Icons across all Android mipmap folders
+          im = Image.new("RGB", (512, 512), (11, 19, 36))
+          dr = ImageDraw.Draw(im)
+          dr.rounded_rectangle([64, 64, 448, 448], radius=96, fill=(16, 185, 129))
+          dr.rounded_rectangle([104, 104, 408, 408], radius=68, fill=(5, 9, 20))
+          try:
+              fnt = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 165)
+          except Exception:
+              fnt = ImageFont.load_default()
+          dr.text((132, 152), "PX", fill=(52, 211, 153), font=fnt)
+
+          anydpi = "android/app/src/main/res/mipmap-anydpi-v26"
+          if os.path.exists(anydpi):
+              shutil.rmtree(anydpi)
+
+          for icon_file in glob.glob("android/app/src/main/res/mipmap-*/ic_launcher*.png"):
+              with Image.open(icon_file) as old_im:
+                  sz = old_im.size
+              im.resize(sz, Image.Resampling.LANCZOS).save(icon_file, "PNG")
+          print("Permissions & Custom Pulvixo Icons Installed Successfully!")
+          PY
+
+      - name: Build Official Offline Android APK with Gradle
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../Pulvixo_Official.apk
+
+      - name: Upload Ready Pulvixo APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pulvixo-Android-APK
+          path: Pulvixo_Official.apk
