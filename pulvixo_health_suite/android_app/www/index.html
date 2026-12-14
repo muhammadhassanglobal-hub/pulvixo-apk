@@ -308,9 +308,9 @@
   </div>
 
   <div class="action-row">
-    <button class="btn-primary" onclick="startAutoTwoStep()">⚡ Auto 2-Step Full Checkup</button>
-    <button class="btn-back" onclick="startSensorMode('back', false)">🔦 Step 1: Back Cam Scan (1–5)</button>
-    <button class="btn-front" onclick="startSensorMode('front', false)">🙂 Step 2: Front Cam Scan (6–8)</button>
+    <button class="btn-primary" onclick="startFrontFullCheckup()">⚡ 1-Step Front Cam Full Checkup (All 8)</button>
+    <button class="btn-back" onclick="startSensorMode('back', false)">🔦 Back Cam Finger Scan (1–5)</button>
+    <button class="btn-front" onclick="startAutoTwoStep()">🔄 2-Step Checkup (Back + Front)</button>
     <button class="btn-report" onclick="openLabReport()">📄 Lab Report (.PNG / PDF)</button>
     <button class="btn-stop" onclick="stopCameraManual()">⏹ Stop Camera</button>
   </div>
@@ -485,7 +485,8 @@ let activeStream = null;
 let activeTrack = null;
 let currentMode = null;       // 'back' | 'front' | null
 let autoWizard = false;
-let lastScanRequest = { mode: "back", isAuto: false };
+let frontFullMode = false;    // When true, Front Cam computes ALL 8 metrics (Cardiac rPPG + Resp + Ocular + Stress)
+let lastScanRequest = { mode: "front", isAuto: false, isFrontFull: true };
 
 let animHandle = null;
 let autoStepTimer = null;
@@ -530,6 +531,7 @@ const results = {
   rmssd: null,
   sdnn: null,
   reg: null,
+  cardiacSource: "Back Cam Finger-PPG",
   resp: null,
   perclos: null,
   blinks: 0,
@@ -627,7 +629,9 @@ function showOutcomeUI(isSuccess, title, desc, actionButtonsHtml, overlayButtons
 
 // Reset cards for active group to "--" (SCANNING...) so NO numbers appear before scan completes!
 function setGroupScanningState(mode, isScanning) {
-  const keys = mode === "back" ? ["hr", "ibi", "rmssd", "sdnn", "reg"] : ["resp", "eye", "stress"];
+  const keys = mode === "all"
+    ? ["hr", "ibi", "rmssd", "sdnn", "reg", "resp", "eye", "stress"]
+    : (mode === "back" ? ["hr", "ibi", "rmssd", "sdnn", "reg"] : ["resp", "eye", "stress"]);
   keys.forEach(k => {
     if (isScanning) {
       document.getElementById("val-" + k).textContent = "--";
@@ -642,9 +646,10 @@ function setGroupScanningState(mode, isScanning) {
     }
   });
 
-  if (isScanning && mode === "back") {
+  if (isScanning && (mode === "back" || mode === "all")) {
     results.hr = null; results.ibi = null; results.rmssd = null; results.sdnn = null; results.reg = null;
-  } else if (isScanning && mode === "front") {
+  }
+  if (isScanning && (mode === "front" || mode === "all")) {
     results.resp = null; results.perclos = null; results.blinks = 0; results.stress = null; results.sqi = null;
     document.getElementById("sub-eye").textContent = "Ref: < 18.0% Awake";
     document.getElementById("sub-sqi").textContent = "Ref: 15 – 50 Calm";
@@ -652,7 +657,9 @@ function setGroupScanningState(mode, isScanning) {
 }
 
 function resetFailedGroupCards(mode) {
-  const keys = mode === "back" ? ["hr", "ibi", "rmssd", "sdnn", "reg"] : ["resp", "eye", "stress"];
+  const keys = mode === "all"
+    ? ["hr", "ibi", "rmssd", "sdnn", "reg", "resp", "eye", "stress"]
+    : (mode === "back" ? ["hr", "ibi", "rmssd", "sdnn", "reg"] : ["resp", "eye", "stress"]);
   keys.forEach(k => {
     document.getElementById("val-" + k).textContent = "--";
     const st = document.getElementById("st-" + k);
@@ -816,21 +823,27 @@ function stopCameraManual() {
 function retryLastScan() {
   clearPendingTimers();
   hideOutcomeUI();
-  startSensorMode(lastScanRequest.mode, lastScanRequest.isAuto);
+  startSensorMode(lastScanRequest.mode, lastScanRequest.isAuto, !!lastScanRequest.isFrontFull);
+}
+
+async function startFrontFullCheckup() {
+  clearPendingTimers();
+  await startSensorMode("front", false, true);
 }
 
 async function startAutoTwoStep() {
   clearPendingTimers();
-  await startSensorMode("back", true);
+  await startSensorMode("back", true, false);
 }
 
-async function startSensorMode(mode, isAuto) {
+async function startSensorMode(mode, isAuto, isFrontFull) {
   clearPendingTimers();
   hideOutcomeUI();
 
   autoWizard = !!isAuto;
+  frontFullMode = (mode === "front" && (isFrontFull !== false) && !isAuto);
   currentMode = mode;
-  lastScanRequest = { mode: mode, isAuto: !!isAuto };
+  lastScanRequest = { mode: mode, isAuto: !!isAuto, isFrontFull: frontFullMode };
   currentLensIdx = 0;
 
   presenceHoldFrames = 0;
@@ -841,7 +854,7 @@ async function startSensorMode(mode, isAuto) {
   document.getElementById("scanProgress").style.width = "0%";
 
   // Keep cards at "--" (SCANNING...) until scan completes & succeeds!
-  setGroupScanningState(mode, true);
+  setGroupScanningState(frontFullMode ? "all" : mode, true);
 
   if (mode === "back") {
     fingerSamples = [];
@@ -849,6 +862,7 @@ async function startSensorMode(mode, isAuto) {
   } else {
     faceSamples = [];
     respPlotTrace = [];
+    if (frontFullMode) bvpPlotTrace = [];
     eyeBaseline = 0;
     eyeClosedFrames = 0;
     eyeTotalFrames = 0;
@@ -995,7 +1009,7 @@ function handleScanFailure(mode, reasonMsg) {
   stopStreamOnly(); // AUTO TURN OFF CAMERA & FLASH IMMEDIATELY
   currentMode = null;
 
-  resetFailedGroupCards(mode); // Keep cards at "--" (NO bad/partial results)
+  resetFailedGroupCards((mode === "front" && frontFullMode) ? "all" : mode); // Keep cards at "--" (NO bad/partial results)
   document.getElementById("scanProgress").style.width = "0%";
   document.getElementById("gateReadout").textContent = "Gate: SCAN FAILED";
   document.getElementById("bvpStateLabel").textContent = "STOPPED — Scan Incomplete";
@@ -1028,10 +1042,20 @@ function handleScanSuccess(mode, computedMetrics) {
     results.rmssd = computedMetrics.rmssd;
     results.sdnn = computedMetrics.sdnn;
     results.reg = computedMetrics.reg;
+    results.cardiacSource = "Back Cam Finger-PPG";
     results.timestamp = new Date().toLocaleString();
     document.getElementById("bvpStateLabel").textContent = "LOCKED — Scan Complete (Camera Auto-Off)";
   } else {
-    setGroupScanningState("front", false);
+    setGroupScanningState(frontFullMode ? "all" : "front", false);
+    if (computedMetrics.hr !== undefined && computedMetrics.hr !== null) {
+      results.hr = computedMetrics.hr;
+      results.ibi = computedMetrics.ibi;
+      results.rmssd = computedMetrics.rmssd;
+      results.sdnn = computedMetrics.sdnn;
+      results.reg = computedMetrics.reg;
+      results.cardiacSource = "Front Cam Face-rPPG";
+      document.getElementById("bvpStateLabel").textContent = "LOCKED — Front Face rPPG Complete (Camera Auto-Off)";
+    }
     results.resp = computedMetrics.resp;
     results.perclos = computedMetrics.perclos;
     results.blinks = computedMetrics.blinks;
@@ -1157,7 +1181,10 @@ function processBackFingerScanFrame(frame, nowMs) {
       if (bC > 0) {
         totalBlocks++;
         const bmR = bR / bC, bmG = bG / bC, bmB = bB / bC;
-        if (bmR >= 135 && bmR > bmG * 1.65 && bmR > bmB * 2.20 && bmB < 110) {
+        const isWarmFingerBlock =
+          (bmR >= 85 && bmR > bmG * 1.28 && bmR > bmB * 1.45 && bmB < 165) ||
+          (bmR >= 220 && bmR > bmG * 1.15 && bmR > bmB * 1.25);
+        if (isWarmFingerBlock) {
           redBlocks++;
         }
         sumR += bR; sumG += bG; sumB += bB; totalPx += bC;
@@ -1181,14 +1208,14 @@ function processBackFingerScanFrame(frame, nowMs) {
   document.getElementById("rgbReadout").textContent =
     "RGB: " + Math.round(meanR) + "/" + Math.round(meanG) + "/" + Math.round(meanB) + " | Cover: " + Math.round(redCoverage * 100) + "%";
 
-  // STRICT physics-based Finger-on-Lens + Flash gate (rejects walls, tables, rooms, and empty air)
+  // Adaptive physics-based Finger-on-Lens gate (handles strong/saturated flash, dim flash, and varied skin tones while still rejecting rooms/walls)
   const isFingerNow =
-    meanR >= 145 &&
-    meanR > meanG * 1.70 &&
-    meanR > meanB * 2.35 &&
-    meanB < 105 &&
-    redCoverage >= 0.80 &&
-    spatialEdge < 26;
+    meanR >= 90 &&
+    meanR > meanG * 1.30 &&
+    meanR > meanB * 1.50 &&
+    meanB < 160 &&
+    redCoverage >= 0.65 &&
+    spatialEdge < 34;
 
   if (isFingerNow) {
     presenceHoldFrames = 6;
@@ -1208,10 +1235,17 @@ function processBackFingerScanFrame(frame, nowMs) {
 
     if (!firstContactDone) {
       const waitElapsed = (nowMs - scanStartTimeMs) / 1000;
-      const rem = Math.max(0, Math.ceil(10 - waitElapsed));
-      setCoach("👆 Ungli seedha Back Camera Lens ke UPAR rakh kar sheeshay ko dhak dein (" + rem + "s baqi)...", "wait");
-      if (waitElapsed >= 10.0) {
-        handleScanFailure("back", "10 second tak Back Camera lens par ungli detect nahi hui. Try Again daba kar ungli seedhi lens ke upar rakhein.");
+      const rem = Math.max(0, Math.ceil(12 - waitElapsed));
+      if (meanR < 65 && !torchActive) {
+        setCoach("🔦 Flash on nahi hui ya andhera hai — 🔄 Change Lens dabayein ya 1-Step Front Cam Checkup use karein (" + rem + "s baqi)...", "wait");
+      } else {
+        setCoach("👆 Ungli seedha Back Camera Lens aur Flash ke UPAR halki si rakh kar dhak dein (" + rem + "s baqi)...", "wait");
+      }
+      if (waitElapsed >= 12.0) {
+        const hint = (!torchActive && meanR < 75)
+          ? "Back camera ka Flash is phone/WebView par on nahi ho saka. Aap '🔄 Lens' badal kar try karein ya '⚡ 1-Step Front Cam Full Checkup' use karein."
+          : "Back Camera lens par ungli sahi tarah detect nahi hui (RGB=" + Math.round(meanR) + "/" + Math.round(meanG) + "/" + Math.round(meanB) + "). Ungli active lens par rakhein ya Front Cam Full Checkup use karein.";
+        handleScanFailure("back", hint);
       }
       return;
     } else {
@@ -1331,11 +1365,12 @@ function evaluateFinalCardiacScan(samples) {
     return { sig: cur, std: std };
   }
 
-  // Evaluate Red, Green, and Blended channels — pick the cleanest PPG channel automatically
+  // Evaluate Green, Red, Blended, and Blue channels — pick the cleanest PPG channel automatically
   const candidates = [
     cleanBuf.map(s => -(s.g !== undefined ? s.g : s.raw)),
     cleanBuf.map(s => -(s.r !== undefined ? s.r : s.raw)),
-    cleanBuf.map(s => -(s.r !== undefined && s.g !== undefined ? (0.45 * s.r + 0.55 * s.g) : s.raw))
+    cleanBuf.map(s => -(s.r !== undefined && s.g !== undefined ? (0.45 * s.r + 0.55 * s.g) : s.raw)),
+    cleanBuf.map(s => -(s.b !== undefined ? s.b : s.raw))
   ];
 
   const minLag = Math.max(4, Math.floor(fs * 0.34));
@@ -1344,7 +1379,7 @@ function evaluateFinalCardiacScan(samples) {
   let bestChan = null;
   for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
     const bp = bandpassZeroPhase(candidates[cIdx]);
-    if (bp.std < 0.004) continue;
+    if (bp.std < 0.002) continue;
     let bestLag = -1, bestCorr = -1;
     for (let lag = minLag; lag <= maxLag; lag++) {
       let num = 0, d1 = 0, d2 = 0;
@@ -1361,11 +1396,11 @@ function evaluateFinalCardiacScan(samples) {
     }
   }
 
-  if (!bestChan || bestChan.std < 0.025) {
+  if (!bestChan || bestChan.std < 0.008) {
     return { ok: false, reason: "Pulse signal bohot kamzor tha (shayad ungli zoor se dabayi gayi ya galat lens par thi). Ungli HALKI rakhein ya 🔄 Lens badal kar Try Again karein." };
   }
 
-  if (bestChan.bestLag < 0 || bestChan.bestCorr < 0.30) {
+  if (bestChan.bestLag < 0 || bestChan.bestCorr < 0.22) {
     return { ok: false, reason: "Ungli hilne ki wajah se saaf heartbeat rhythm lock nahi ho saki. Haath table par rakh kar Try Again dabayein." };
   }
 
@@ -1650,10 +1685,23 @@ function processFrontFaceScanFrame(frame, nowMs) {
   document.getElementById("respStateLabel").textContent = "SCANNING — Recording Breathing & Ocular Wave...";
   drawWaveCanvas(respCtx, respCanvas, respPlotTrace, "#38bdf8", "");
 
-  const requiredFrames = Math.max(135, Math.round(measuredFps * 9.0)); // Complete 9-second facial scan
+  if (frontFullMode) {
+    bvpPlotTrace = faceSamples.slice(-180).map(s => s.posBvp);
+    savedBvpSnapshot = bvpPlotTrace.slice();
+    document.getElementById("bvpStateLabel").textContent = "SCANNING — Front Face Optical Pulse (POS rPPG)...";
+    drawWaveCanvas(bvpCtx, bvpCanvas, bvpPlotTrace, "#00e5c3", "");
+  }
+
+  const scanSecs = frontFullMode ? 10.0 : 9.0;
+  const requiredFrames = Math.max(135, Math.round(measuredFps * scanSecs));
   const pct = Math.min(100, Math.round((validContactFrames / requiredFrames) * 100));
   document.getElementById("scanProgress").style.width = pct + "%";
-  setCoach("⏳ Scanning Face & Breathing (" + pct + "%) — Normal saans lein, scan poora hote hi results aayenge...", "good");
+  setCoach(
+    frontFullMode
+      ? "⏳ Full Face Checkup (" + pct + "%) — Chehra roshni mein bilkul still rakhein (Heart Rate + Breathing dono record ho rahe hain)..."
+      : "⏳ Scanning Face & Breathing (" + pct + "%) — Normal saans lein, scan poora hote hi results aayenge...",
+    "good"
+  );
 
   if (validContactFrames >= requiredFrames) {
     const check = evaluateFinalFacialScan(faceSamples);
@@ -1728,26 +1776,83 @@ function evaluateFinalFacialScan(samples) {
   const pStd = Math.sqrt(posSlice.reduce((acc, v) => acc + Math.pow(v - pMean, 2), 0) / posSlice.length);
   const sqi = Math.round(Math.max(0, Math.min(98, pStd * 2200)));
 
+  let faceCardiac = null;
+  if (frontFullMode) {
+    // Extract contactless POS + CHROM + Green facial rPPG cardiac metrics from front camera samples
+    const trimFace = Math.min(Math.floor(N * 0.12), Math.round(fs * 1.0));
+    const fBuf = samples.slice(trimFace);
+    const fN = fBuf.length;
+    if (fN >= 75) {
+      let mr = 0, mg = 0, mb = 0;
+      for (let i = 0; i < fN; i++) { mr += fBuf[i].r; mg += fBuf[i].g; mb += fBuf[i].b; }
+      mr = mr / fN + 1e-6; mg = mg / fN + 1e-6; mb = mb / fN + 1e-6;
+      const rn = fBuf.map(s => s.r / mr - 1);
+      const gn = fBuf.map(s => s.g / mg - 1);
+      const bn = fBuf.map(s => s.b / mb - 1);
+
+      const s1 = gn.map((g, i) => g - bn[i]);
+      const s2 = gn.map((g, i) => g + bn[i] - 2 * rn[i]);
+      const stdArr = a => {
+        const m = a.reduce((x, y) => x + y, 0) / a.length;
+        return Math.sqrt(a.reduce((acc, v) => acc + (v - m) * (v - m), 0) / a.length) + 1e-8;
+      };
+      const alphaPos = stdArr(s1) / stdArr(s2);
+      const posSig = s1.map((v, i) => v + alphaPos * s2[i]);
+
+      const xs = rn.map((r, i) => 3 * r - 2 * gn[i]);
+      const ys = rn.map((r, i) => 1.5 * r + gn[i] - 1.5 * bn[i]);
+      const alphaChrom = stdArr(xs) / stdArr(ys);
+      const chromSig = xs.map((v, i) => v - alphaChrom * ys[i]);
+
+      const greenSig = gn.map(g => -g);
+      const syntheticSamples = fBuf.map((s, i) => ({
+        t: s.t,
+        r: -posSig[i] * 100.0,
+        g: -chromSig[i] * 100.0,
+        b: -greenSig[i] * 100.0,
+        raw: -posSig[i] * 100.0
+      }));
+      const cCheck = evaluateFinalCardiacScan(syntheticSamples);
+      if (cCheck.ok) {
+        faceCardiac = cCheck.metrics;
+      } else {
+        return {
+          ok: false,
+          reason: "Front Camera se pulse signal lock nahi ho saka. Chehre par seedhi roshni rakhein aur 10 second bilkul still reh kar Try Again karein."
+        };
+      }
+    }
+  }
+
+  const effHr = faceCardiac ? faceCardiac.hr : results.hr;
+  const effSdnn = faceCardiac ? faceCardiac.sdnn : results.sdnn;
+
   let stressVal;
-  if (results.sdnn !== null && results.hr !== null) {
-    const hrFactor = Math.max(0, (results.hr - 58) * 0.65);
-    const hrvRelief = Math.min(35, results.sdnn * 0.48);
+  if (effSdnn !== null && effHr !== null) {
+    const hrFactor = Math.max(0, (effHr - 58) * 0.65);
+    const hrvRelief = Math.min(35, effSdnn * 0.48);
     const respFactor = Math.max(0, (brpm - 14) * 1.6);
     stressVal = Math.round(Math.max(12, Math.min(94, 46 + hrFactor - hrvRelief + respFactor)));
   } else {
     stressVal = Math.round(Math.max(14, Math.min(92, 32 + (brpm - 14) * 2.1 + finalPerclos * 0.45)));
   }
 
-  return {
-    ok: true,
-    metrics: {
-      resp: Number(brpm.toFixed(1)),
-      perclos: finalPerclos,
-      blinks: blinkCount,
-      stress: stressVal,
-      sqi: sqi
-    }
+  const outMetrics = {
+    resp: Number(brpm.toFixed(1)),
+    perclos: finalPerclos,
+    blinks: blinkCount,
+    stress: stressVal,
+    sqi: sqi
   };
+  if (faceCardiac) {
+    outMetrics.hr = faceCardiac.hr;
+    outMetrics.ibi = faceCardiac.ibi;
+    outMetrics.rmssd = faceCardiac.rmssd;
+    outMetrics.sdnn = faceCardiac.sdnn;
+    outMetrics.reg = faceCardiac.reg;
+  }
+
+  return { ok: true, metrics: outMetrics };
 }
 
 function drawFrontOverlayGuide(locked) {
@@ -1881,12 +1986,13 @@ async function computeSha256Hex(str) {
 }
 
 function getReportRows() {
+  const cSrc = results.cardiacSource || "Back Cam Finger-PPG";
   return [
-    ["1. Heart Rate (Pulse)", results.hr !== null ? results.hr + " BPM" : "Not Measured", "60 – 100 BPM", classifyMetric("hr", results.hr), "Back Cam Finger-PPG"],
-    ["2. Mean Inter-Beat Interval (IBI)", results.ibi !== null ? results.ibi + " ms" : "Not Measured", "600 – 1000 ms", classifyMetric("ibi", results.ibi), "Back Cam Finger-PPG"],
-    ["3. HRV Recovery (RMSSD)", results.rmssd !== null ? results.rmssd + " ms" : "Not Measured", "20.0 – 75.0 ms", classifyMetric("rmssd", results.rmssd), "Back Cam Finger-PPG"],
-    ["4. HRV Stability (SDNN)", results.sdnn !== null ? results.sdnn + " ms" : "Not Measured", "25.0 – 85.0 ms", classifyMetric("sdnn", results.sdnn), "Back Cam Finger-PPG"],
-    ["5. Cardiac Rhythm Regularity", results.reg !== null ? results.reg + " %" : "Not Measured", "88.0% – 100%", classifyMetric("reg", results.reg), "Back Cam Finger-PPG"],
+    ["1. Heart Rate (Pulse)", results.hr !== null ? results.hr + " BPM" : "Not Measured", "60 – 100 BPM", classifyMetric("hr", results.hr), cSrc],
+    ["2. Mean Inter-Beat Interval (IBI)", results.ibi !== null ? results.ibi + " ms" : "Not Measured", "600 – 1000 ms", classifyMetric("ibi", results.ibi), cSrc],
+    ["3. HRV Recovery (RMSSD)", results.rmssd !== null ? results.rmssd + " ms" : "Not Measured", "20.0 – 75.0 ms", classifyMetric("rmssd", results.rmssd), cSrc],
+    ["4. HRV Stability (SDNN)", results.sdnn !== null ? results.sdnn + " ms" : "Not Measured", "25.0 – 85.0 ms", classifyMetric("sdnn", results.sdnn), cSrc],
+    ["5. Cardiac Rhythm Regularity", results.reg !== null ? results.reg + " %" : "Not Measured", "88.0% – 100%", classifyMetric("reg", results.reg), cSrc],
     ["6. Respiration / Breathing Rate", results.resp !== null ? results.resp + " BrPM" : "Not Measured", "12.0 – 20.0 BrPM", classifyMetric("resp", results.resp), "Front Facial Sensor"],
     ["7. Eye Alertness (PERCLOS / Blinks)", results.perclos !== null ? results.perclos + " % (" + results.blinks + " blinks)" : "Not Measured", "< 18.0% Awake", classifyMetric("perclos", results.perclos), "Front Ocular Sensor"],
     ["8. Autonomic Stress Index & SQI", results.stress !== null ? results.stress + " / 100 (SQI " + (results.sqi || "--") + "%)" : "Not Measured", "15 – 50 Calm", classifyMetric("stress", results.stress), "POS Autonomic Fusion"]
