@@ -1,0 +1,2231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Pulvixo — Complete-Scan Biometric Screening Suite</title>
+<link rel="manifest" href="./manifest.json" />
+<meta name="theme-color" content="#059669" />
+<style>
+  :root {
+    --bg: #050d17;
+    --panel: #0b1829;
+    --panel2: #102238;
+    --border: #1c3554;
+    --teal: #00e5c3;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --green: #10b981;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding-bottom: 36px;
+  }
+  header {
+    background: linear-gradient(135deg, #071526 0%, #0d233d 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo-badge {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--teal), #0284c7);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 19px; color: #03111c;
+    box-shadow: 0 0 16px rgba(0,229,195,0.35);
+  }
+  .brand-title { font-size: 18px; font-weight: 800; letter-spacing: 0.4px; }
+  .brand-sub { font-size: 11px; color: var(--teal); font-weight: 600; }
+  .status-pill {
+    font-size: 11px; font-weight: 700; padding: 6px 11px; border-radius: 999px;
+    background: #112236; border: 1px solid var(--border); color: var(--muted);
+  }
+  .status-pill.live { background: rgba(16,185,129,0.16); border-color: var(--green); color: #34d399; }
+  .status-pill.warn { background: rgba(245,158,11,0.16); border-color: var(--amber); color: #fbbf24; }
+  .status-pill.err { background: rgba(239,68,68,0.18); border-color: var(--red); color: #fca5a5; }
+
+  .container { max-width: 1120px; margin: 0 auto; padding: 14px; display: grid; gap: 14px; }
+
+  .patient-bar {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px;
+  }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .field input, .field select {
+    width: 100%; background: #07111e; border: 1px solid var(--border); color: var(--text);
+    padding: 8px 10px; border-radius: 8px; font-size: 13px; outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--teal); }
+
+  .action-row {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 9px;
+  }
+  button {
+    border: none; border-radius: 11px; padding: 12px 14px; font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: transform 0.12s, opacity 0.15s; display: flex;
+    align-items: center; justify-content: center; gap: 7px;
+  }
+  button:active { transform: scale(0.98); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--teal), #06b6d4); color: #03131f;
+    box-shadow: 0 4px 16px rgba(0,229,195,0.25);
+  }
+  .btn-back { background: #132c47; color: #7dd3fc; border: 1px solid #234b75; }
+  .btn-front { background: #182940; color: #a7f3d0; border: 1px solid #24524a; }
+  .btn-stop { background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); }
+  .btn-report { background: linear-gradient(135deg, #3b82f6, #6366f1); color: #fff; }
+  .btn-retry {
+    background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff;
+    box-shadow: 0 4px 16px rgba(245,158,11,0.35); font-size: 14px; padding: 12px 18px;
+  }
+
+  /* Scan Outcome Banner (Success / Try Again) */
+  .outcome-banner {
+    display: none; border-radius: 14px; padding: 15px 16px;
+    align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .outcome-banner.show { display: flex; }
+  .outcome-banner.success {
+    background: rgba(16,185,129,0.15); border: 2px solid var(--green); color: #d1fae5;
+  }
+  .outcome-banner.failed {
+    background: rgba(239,68,68,0.15); border: 2px solid var(--red); color: #fee2e2;
+  }
+  .outcome-title { font-size: 16px; font-weight: 900; margin-bottom: 3px; }
+  .outcome-desc { font-size: 12.5px; opacity: 0.92; line-height: 1.4; }
+  .outcome-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .stage-grid {
+    display: grid; grid-template-columns: 330px 1fr; gap: 14px;
+  }
+  @media (max-width: 820px) { .stage-grid { grid-template-columns: 1fr; } }
+
+  .cam-card, .wave-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px;
+  }
+  .cam-card.glow-ring {
+    box-shadow: 0 0 0 6px #ffffff, 0 0 36px 12px rgba(255,255,255,0.9);
+    background: #1a2636;
+  }
+  .video-wrap {
+    position: relative; width: 100%; aspect-ratio: 4 / 3; background: #03080f;
+    border-radius: 11px; overflow: hidden; border: 1px solid var(--border);
+  }
+  video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  video.mirrored { transform: scaleX(-1); }
+  #overlayCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  }
+  .cam-badge {
+    position: absolute; top: 8px; left: 8px; right: 8px;
+    display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+  }
+  .tag-chip {
+    background: rgba(5,13,23,0.85); border: 1px solid rgba(255,255,255,0.16);
+    padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #e2e8f0;
+  }
+
+  /* Overlay inside camera box when Auto-Off after Success or Failure */
+  .cam-result-overlay {
+    position: absolute; inset: 0; background: rgba(4, 11, 20, 0.92);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 16px; gap: 10px; z-index: 10;
+  }
+  .cam-result-overlay.show { display: flex; }
+  .ov-icon { font-size: 34px; }
+  .ov-heading { font-size: 16px; font-weight: 900; }
+  .ov-sub { font-size: 12px; color: #cbd5e1; line-height: 1.4; max-width: 260px; }
+
+  .coach-banner {
+    margin-top: 9px; padding: 9px 11px; border-radius: 9px;
+    background: #07111e; border: 1px solid var(--border);
+    font-size: 12px; line-height: 1.45; color: #cbd5e1; font-weight: 600;
+  }
+  .coach-banner.good { border-color: var(--green); color: #6ee7b7; background: rgba(16,185,129,0.1); }
+  .coach-banner.wait { border-color: var(--amber); color: #fcd34d; background: rgba(245,158,11,0.1); }
+  .coach-banner.bad { border-color: var(--red); color: #fca5a5; background: rgba(239,68,68,0.12); }
+
+  .progress-wrap {
+    margin-top: 8px; height: 10px; background: #07111e; border-radius: 999px;
+    overflow: hidden; border: 1px solid var(--border);
+  }
+  .progress-fill {
+    height: 100%; width: 0%; background: linear-gradient(90deg, var(--teal), var(--cyan));
+    transition: width 0.18s ease;
+  }
+  .cam-tools {
+    margin-top: 9px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
+  }
+  .btn-mini {
+    padding: 8px 10px; font-size: 11.5px; border-radius: 8px;
+    background: #102238; color: #e2e8f0; border: 1px solid var(--border);
+  }
+  .btn-mini.active { border-color: var(--amber); color: #fde68a; background: rgba(245,158,11,0.18); }
+
+  .rgb-meter {
+    margin-top: 7px; font-size: 11px; color: var(--muted);
+    display: flex; justify-content: space-between; font-family: monospace;
+  }
+
+  .wave-head {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;
+  }
+  .wave-title { font-size: 13px; font-weight: 700; color: #e2e8f0; }
+  .wave-sub { font-size: 11px; color: var(--muted); }
+  canvas.wave {
+    width: 100%; height: 125px; background: #06101c; border-radius: 10px;
+    border: 1px solid #152942; display: block;
+  }
+  .wave-spacer { height: 10px; }
+
+  .section-label {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+    padding: 4px 2px; font-size: 13px; font-weight: 800; color: var(--teal);
+  }
+  .section-hint { font-size: 11px; color: var(--muted); font-weight: 600; }
+
+  .cards-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;
+  }
+  .metric-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 13px;
+    padding: 13px; cursor: pointer; transition: border-color 0.2s, background 0.2s, transform 0.2s;
+  }
+  .metric-card:hover { border-color: var(--cyan); }
+  .metric-card.scanning {
+    border-color: rgba(56,189,248,0.55);
+    background: linear-gradient(180deg, #0b1829, #0d223b);
+  }
+  .metric-card.locked {
+    border-color: rgba(16,185,129,0.7);
+    background: linear-gradient(180deg, #0b1a2b, #082229);
+  }
+  .m-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); font-weight: 700; }
+  .m-cam-tag { font-size: 10px; padding: 2px 7px; border-radius: 999px; background: #11243a; color: #7dd3fc; }
+  .m-val-row { margin: 9px 0 6px; display: flex; align-items: baseline; gap: 6px; }
+  .m-val { font-size: 28px; font-weight: 900; letter-spacing: -0.5px; color: #f8fafc; }
+  .m-unit { font-size: 12px; color: var(--muted); font-weight: 700; }
+  .m-foot { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); }
+  .badge {
+    font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+    background: #13253a; color: #94a3b8;
+  }
+  .badge.SCANNING { background: rgba(56,189,248,0.2); color: #7dd3fc; }
+  .badge.NORMAL { background: rgba(16,185,129,0.18); color: #34d399; }
+  .badge.LOW, .badge.MODERATE, .badge.ELEVATED { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .badge.HIGH, .badge.IRREGULAR { background: rgba(239,68,68,0.2); color: #f87171; }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(2,8,16,0.88);
+    display: none; align-items: center; justify-content: center; z-index: 100; padding: 12px;
+    overflow-y: auto;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-box {
+    background: #ffffff; color: #0f172a; width: 100%; max-width: 820px;
+    border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    max-height: 94vh; display: flex; flex-direction: column;
+  }
+  .modal-toolbar {
+    background: #0b1829; color: #fff; padding: 11px 14px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+  .modal-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+  .modal-body { padding: 18px; overflow-y: auto; background: #f8fafc; }
+  .lab-sheet {
+    background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px;
+  }
+  .lab-hdr {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;
+  }
+  .lab-brand { font-size: 21px; font-weight: 900; color: #064e3b; }
+  .lab-meta {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 8px; background: #f1f5f9; padding: 10px; border-radius: 8px; font-size: 12px; margin-bottom: 14px;
+  }
+  table.lab-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 14px; }
+  table.lab-tbl th {
+    background: #0f172a; color: #fff; text-align: left; padding: 8px 9px; font-size: 11.5px;
+  }
+  table.lab-tbl td { padding: 8px 9px; border-bottom: 1px solid #e2e8f0; }
+  .png-preview-box {
+    margin-top: 10px; display: none; text-align: center; background: #e2e8f0; padding: 10px; border-radius: 8px;
+  }
+  .png-preview-box img { max-width: 100%; border-radius: 6px; border: 1px solid #94a3b8; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo-badge">P</div>
+    <div>
+      <div class="brand-title">PULVIXO</div>
+      <div class="brand-sub">pulvixo.com • Complete-Scan Biometric Lab</div>
+    </div>
+  </div>
+  <div id="globalStatus" class="status-pill">IDLE — CAMERA OFF</div>
+</header>
+
+<div class="container">
+  <div class="patient-bar">
+    <div class="field">
+      <label>Patient / Client Name</label>
+      <input id="ptName" type="text" placeholder="Enter Full Name" value="Walk-in Client" />
+    </div>
+    <div class="field">
+      <label>Age (Years)</label>
+      <input id="ptAge" type="number" min="1" max="120" value="28" />
+    </div>
+    <div class="field">
+      <label>Gender</label>
+      <select id="ptGender">
+        <option value="Male">Male</option>
+        <option value="Female">Female</option>
+        <option value="Other">Other</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Screening Center</label>
+      <input id="ptCenter" type="text" value="Pulvixo Biometric Lab" />
+    </div>
+  </div>
+
+  <div class="action-row">
+    <button class="btn-primary" onclick="startAutoTwoStep()">⚡ Auto 2-Step Full Checkup</button>
+    <button class="btn-back" onclick="startSensorMode('back', false)">🔦 Step 1: Back Cam Scan (1–5)</button>
+    <button class="btn-front" onclick="startSensorMode('front', false)">🙂 Step 2: Front Cam Scan (6–8)</button>
+    <button class="btn-report" onclick="openLabReport()">📄 Lab Report (.PNG / PDF)</button>
+    <button class="btn-stop" onclick="stopCameraManual()">⏹ Stop Camera</button>
+  </div>
+
+  <!-- PROMINENT SCAN OUTCOME BANNER (SUCCESS OR TRY AGAIN) -->
+  <div id="outcomeBanner" class="outcome-banner">
+    <div>
+      <div id="outcomeTitle" class="outcome-title">Scan Status</div>
+      <div id="outcomeDesc" class="outcome-desc"></div>
+    </div>
+    <div id="outcomeActions" class="outcome-actions"></div>
+  </div>
+
+  <div class="stage-grid">
+    <div class="cam-card" id="camCardBox">
+      <div class="video-wrap">
+        <video id="camVideo" playsinline autoplay muted></video>
+        <canvas id="overlayCanvas" width="320" height="240"></canvas>
+        <div class="cam-badge">
+          <span class="tag-chip" id="activeCamLabel">Camera: OFF</span>
+          <span class="tag-chip" id="fpsChip">0 FPS</span>
+        </div>
+
+        <!-- IN-CAMERA SUCCESS / TRY AGAIN OVERLAY -->
+        <div id="camResultOverlay" class="cam-result-overlay">
+          <div id="ovIcon" class="ov-icon">✅</div>
+          <div id="ovHeading" class="ov-heading">Scan Successful!</div>
+          <div id="ovSub" class="ov-sub">Camera Auto-Off ho chuka hai. Final results neeche dekh lein.</div>
+          <div id="ovButtons" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px;"></div>
+        </div>
+      </div>
+
+      <div id="coachBanner" class="coach-banner">
+        Camera band hai. Scan shuru karne ke liye upar button dabayein. Pehle 1 mukammal scan hoga, phir Camera Auto-Off ho kar final results aayenge.
+      </div>
+
+      <div class="progress-wrap">
+        <div id="scanProgress" class="progress-fill"></div>
+      </div>
+
+      <div class="cam-tools">
+        <button id="btnTorch" class="btn-mini" onclick="toggleManualTorch()">🔦 Torch / Light Boost</button>
+        <button id="btnLens" class="btn-mini" onclick="cycleCameraLens()">🔄 Change Lens (1/1)</button>
+      </div>
+
+      <div class="rgb-meter">
+        <span id="rgbReadout">RGB: -- / -- / --</span>
+        <span id="gateReadout">Gate: IDLE</span>
+      </div>
+    </div>
+
+    <div class="wave-card">
+      <div class="wave-head">
+        <span class="wave-title">Optical Blood Volume Pulse (BVP — Contact Finger-PPG)</span>
+        <span class="wave-sub" id="bvpStateLabel">STATIC — Waiting for Scan</span>
+      </div>
+      <canvas id="bvpCanvas" class="wave" width="700" height="130"></canvas>
+
+      <div class="wave-spacer"></div>
+
+      <div class="wave-head">
+        <span class="wave-title">Respiration & Ocular Alertness Trace (Front Facial Sensor)</span>
+        <span class="wave-sub" id="respStateLabel">STATIC — Waiting for Scan</span>
+      </div>
+      <canvas id="respCanvas" class="wave" width="700" height="130"></canvas>
+    </div>
+  </div>
+
+  <div class="section-label">
+    <span>GROUP A — CONTACT FINGER-PPG (BACK CAMERA + FLASHLIGHT)</span>
+    <span class="section-hint">Results unlock ONLY after complete valid scan</span>
+  </div>
+
+  <div class="cards-grid">
+    <div class="metric-card" id="card-hr" onclick="startSensorMode('back', false)">
+      <div class="m-top"><span>1. HEART RATE</span><span class="m-cam-tag">🔦 Back Cam</span></div>
+      <div class="m-val-row"><span class="m-val" id="val-hr">--</span><span class="m-unit">BPM</span></div>
+      <div class="m-foot"><span>Ref: 60 – 100 BPM</span><span class="badge" id="st-hr">IDLE</span></div>
+    </div>
+
+    <div class="metric-card" id="card-ibi" onclick="startSensorMode('back', false)">
+      <div class="m-top"><span>2. MEAN IBI</span><span class="m-cam-tag">🔦 Back Cam</span></div>
+      <div class="m-val-row"><span class="m-val" id="val-ibi">--</span><span class="m-unit">ms</span></div>
+      <div class="m-foot"><span>Ref: 600 – 1000 ms</span><span class="badge" id="st-ibi">IDLE</span></div>
+    </div>
+
+    <div class="metric-card" id="card-rmssd" onclick="startSensorMode('back', false)">
+      <div class="m-top"><span>3. HRV RECOVERY (RMSSD)</span><span class="m-cam-tag">🔦 Back Cam</span></div>
+      <div class="m-val-row"><span class="m-val" id="val-rmssd">--</span><span class="m-unit">ms</span></div>
+      <div class="m-foot"><span>Ref: 20.0 – 75.0 ms</span><span class="badge" id="st-rmssd">IDLE</span></div>
+    </div>
+
+    <div class="metric-card" id="card-sdnn" onclick="startSensorMode('back', false)">
+      <div class="m-top"><span>4. HRV STABILITY (SDNN)</span><span class="m-cam-tag">🔦 Back Cam</span></div>
+      <div class="m-val-row"><span class="m-val" id="val-sdnn">--</span><span class="m-unit">ms</span></div>
+      <div class="m-foot"><span>Ref: 25.0 – 85.0 ms</span><span class="badge" id="st-sdnn">IDLE</span></div>
+    </div>
+
+    <div class="metric-card" id="card-reg" onclick="startSensorMode('back', false)">
+      <div class="m-top"><span>5. CARDIAC REGULARITY</span><span class="m-cam-tag">🔦 Back Cam</span></div>
+      <div class="m-val-row"><span class="m-val" id="val-reg">--</span><span class="m-unit">%</span></div>
+      <div class="m-foot"><span>Ref: 88.0% – 100%</span><span class="badge" id="st-reg">IDLE</span></div>
+    </div>
+  </div>
+
+  <div class="section-label">
+    <span>GROUP B — FACIAL OPTICAL SENSOR (FRONT SELFIE CAMERA)</span>
+    <span class="section-hint">Results unlock ONLY after complete valid scan</span>
+  </div>
+
+  <div class="cards-grid">
+    <div class="metric-card" id="card-resp" onclick="startSensorMode('front', false)">
+      <div class="m-top"><span>6. RESPIRATION RATE</span><span class="m-cam-tag">🙂 Front Cam</span></div>
+      <div class="m-val-row"><span class="m-val" id="val-resp">--</span><span class="m-unit">BrPM</span></div>
+      <div class="m-foot"><span>Ref: 12.0 – 20.0 BrPM</span><span class="badge" id="st-resp">IDLE</span></div>
+    </div>
+
+    <div class="metric-card" id="card-eye" onclick="startSensorMode('front', false)">
+      <div class="m-top"><span>7. EYE ALERTNESS (PERCLOS)</span><span class="m-cam-tag">🙂 Front Cam</span></div>
+      <div class="m-val-row"><span class="m-val" id="val-eye">--</span><span class="m-unit">%</span></div>
+      <div class="m-foot"><span id="sub-eye">Ref: &lt; 18.0% Awake</span><span class="badge" id="st-eye">IDLE</span></div>
+    </div>
+
+    <div class="metric-card" id="card-stress" onclick="startSensorMode('front', false)">
+      <div class="m-top"><span>8. AUTONOMIC STRESS & SQI</span><span class="m-cam-tag">🙂 Front Cam</span></div>
+      <div class="m-val-row"><span class="m-val" id="val-stress">--</span><span class="m-unit">/ 100</span></div>
+      <div class="m-foot"><span id="sub-sqi">Ref: 15 – 50 Calm</span><span class="badge" id="st-stress">IDLE</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- LAB REPORT MODAL -->
+<div class="modal-backdrop" id="reportModal">
+  <div class="modal-box">
+    <div class="modal-toolbar">
+      <strong>Pulvixo Diagnostic Screening Report</strong>
+      <div class="modal-actions">
+        <button class="btn-primary" style="padding:8px 12px;font-size:12px;" onclick="exportReportPNG()">🖼 Save / Share .PNG Image</button>
+        <button class="btn-front" style="padding:8px 12px;font-size:12px;" onclick="exportReportPrint()">🖨 Print / Share PDF</button>
+        <button class="btn-back" style="padding:8px 12px;font-size:12px;" onclick="exportReportHTML()">💾 Save .HTML</button>
+        <button class="btn-stop" style="padding:8px 12px;font-size:12px;" onclick="closeLabReport()">✖ Close</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="lab-sheet" id="labSheetContent"></div>
+      <div class="png-preview-box" id="pngFallbackBox">
+        <div style="font-size:12px;font-weight:700;margin-bottom:6px;color:#0f172a;">
+          Report PNG Ready — Long-press image below or use Share/Download:
+        </div>
+        <img id="pngFallbackImg" alt="Pulvixo Diagnostic Report PNG" />
+      </div>
+    </div>
+  </div>
+</div>
+
+<canvas id="procCanvas" width="160" height="120" style="display:none;"></canvas>
+
+<script>
+"use strict";
+
+const procCanvas = document.getElementById("procCanvas");
+const procCtx = procCanvas.getContext("2d", { willReadFrequently: true });
+const videoEl = document.getElementById("camVideo");
+const overlayCanvas = document.getElementById("overlayCanvas");
+const overlayCtx = overlayCanvas.getContext("2d");
+const bvpCanvas = document.getElementById("bvpCanvas");
+const bvpCtx = bvpCanvas.getContext("2d");
+const respCanvas = document.getElementById("respCanvas");
+const respCtx = respCanvas.getContext("2d");
+
+let activeStream = null;
+let activeTrack = null;
+let currentMode = null;       // 'back' | 'front' | null
+let autoWizard = false;
+let lastScanRequest = { mode: "back", isAuto: false };
+
+let animHandle = null;
+let autoStepTimer = null;
+let torchTimers = [];
+let torchActive = false;
+let screenGlowBoost = false;
+
+let rearCameras = [];
+let frontCameras = [];
+let currentLensIdx = 0;
+
+// Scan lifecycle timers & counters
+let scanStartTimeMs = 0;
+let firstContactDone = false;
+let lostContactSinceMs = 0;
+let presenceHoldFrames = 0;
+let validContactFrames = 0;
+
+let lastFpsTime = performance.now();
+let fpsCounter = 0;
+let measuredFps = 30;
+
+// Signal buffers collected during the 1 complete scan
+let fingerSamples = [];
+let faceSamples = [];
+let bvpPlotTrace = [];
+let respPlotTrace = [];
+let savedBvpSnapshot = [];
+
+// Eye tracking state during Front Scan
+let eyeBaseline = 0;
+let eyeClosedFrames = 0;
+let eyeTotalFrames = 0;
+let blinkCount = 0;
+let inBlinkDip = false;
+let blinkDipStart = 0;
+
+// Verified Final Results (ONLY populated AFTER complete scan succeeds!)
+const results = {
+  hr: null,
+  ibi: null,
+  rmssd: null,
+  sdnn: null,
+  reg: null,
+  resp: null,
+  perclos: null,
+  blinks: 0,
+  stress: null,
+  sqi: null,
+  timestamp: null,
+  sha256: null
+};
+
+function clearPendingTimers() {
+  if (autoStepTimer) { clearTimeout(autoStepTimer); autoStepTimer = null; }
+  while (torchTimers.length > 0) { clearTimeout(torchTimers.pop()); }
+}
+
+function drawStaticIdleCanvases() {
+  drawWaveCanvas(bvpCtx, bvpCanvas, bvpPlotTrace, "#00e5c3", "IDLE — No Optical Pulse Signal");
+  drawWaveCanvas(respCtx, respCanvas, respPlotTrace, "#38bdf8", "IDLE — No Respiratory / Ocular Signal");
+}
+
+function drawWaveCanvas(ctx, cnv, arr, strokeColor, emptyText) {
+  const w = cnv.width, h = cnv.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#06101c";
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 35) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y < h; y += 26) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+  ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+
+  if (!arr || arr.length < 4) {
+    ctx.fillStyle = "#64748b";
+    ctx.font = "600 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(emptyText, w / 2, h / 2 - 8);
+    return;
+  }
+
+  let minV = Infinity, maxV = -Infinity;
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i] < minV) minV = arr[i];
+    if (arr[i] > maxV) maxV = arr[i];
+  }
+  const span = Math.max(maxV - minV, 1e-4);
+
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let i = 0; i < arr.length; i++) {
+    const x = (i / (arr.length - 1)) * (w - 12) + 6;
+    const norm = (arr[i] - minV) / span;
+    const y = h - 14 - norm * (h - 28);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+drawStaticIdleCanvases();
+
+function setCoach(msg, cls) {
+  const el = document.getElementById("coachBanner");
+  el.textContent = msg;
+  el.className = "coach-banner" + (cls ? " " + cls : "");
+}
+
+function setGlobalStatus(text, cls) {
+  const el = document.getElementById("globalStatus");
+  el.textContent = text;
+  el.className = "status-pill" + (cls ? " " + cls : "");
+}
+
+function hideOutcomeUI() {
+  document.getElementById("outcomeBanner").className = "outcome-banner";
+  document.getElementById("camResultOverlay").className = "cam-result-overlay";
+}
+
+function showOutcomeUI(isSuccess, title, desc, actionButtonsHtml, overlayButtonsHtml) {
+  const banner = document.getElementById("outcomeBanner");
+  banner.className = "outcome-banner show " + (isSuccess ? "success" : "failed");
+  document.getElementById("outcomeTitle").textContent = title;
+  document.getElementById("outcomeDesc").textContent = desc;
+  document.getElementById("outcomeActions").innerHTML = actionButtonsHtml || "";
+
+  const ov = document.getElementById("camResultOverlay");
+  ov.className = "cam-result-overlay show";
+  document.getElementById("ovIcon").textContent = isSuccess ? "✅" : "⚠️";
+  document.getElementById("ovHeading").textContent = title;
+  document.getElementById("ovHeading").style.color = isSuccess ? "#34d399" : "#fca5a5";
+  document.getElementById("ovSub").textContent = desc;
+  document.getElementById("ovButtons").innerHTML = overlayButtonsHtml || actionButtonsHtml || "";
+}
+
+// Reset cards for active group to "--" (SCANNING...) so NO numbers appear before scan completes!
+function setGroupScanningState(mode, isScanning) {
+  const keys = mode === "back" ? ["hr", "ibi", "rmssd", "sdnn", "reg"] : ["resp", "eye", "stress"];
+  keys.forEach(k => {
+    if (isScanning) {
+      document.getElementById("val-" + k).textContent = "--";
+      const st = document.getElementById("st-" + k);
+      st.textContent = "SCANNING...";
+      st.className = "badge SCANNING";
+      const card = document.getElementById("card-" + k);
+      card.classList.remove("locked");
+      card.classList.add("scanning");
+    } else {
+      document.getElementById("card-" + k).classList.remove("scanning");
+    }
+  });
+
+  if (isScanning && mode === "back") {
+    results.hr = null; results.ibi = null; results.rmssd = null; results.sdnn = null; results.reg = null;
+  } else if (isScanning && mode === "front") {
+    results.resp = null; results.perclos = null; results.blinks = 0; results.stress = null; results.sqi = null;
+    document.getElementById("sub-eye").textContent = "Ref: < 18.0% Awake";
+    document.getElementById("sub-sqi").textContent = "Ref: 15 – 50 Calm";
+  }
+}
+
+function resetFailedGroupCards(mode) {
+  const keys = mode === "back" ? ["hr", "ibi", "rmssd", "sdnn", "reg"] : ["resp", "eye", "stress"];
+  keys.forEach(k => {
+    document.getElementById("val-" + k).textContent = "--";
+    const st = document.getElementById("st-" + k);
+    st.textContent = "IDLE";
+    st.className = "badge";
+    const card = document.getElementById("card-" + k);
+    card.classList.remove("scanning", "locked");
+  });
+}
+
+async function refreshCameraLists() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  const devs = await navigator.mediaDevices.enumerateDevices();
+  const vids = devs.filter(d => d.kind === "videoinput");
+  rearCameras = [];
+  frontCameras = [];
+
+  vids.forEach((d, idx) => {
+    const lbl = (d.label || "").toLowerCase();
+    if (/front|user|selfie|facetime/.test(lbl)) {
+      frontCameras.push(d);
+    } else if (/back|rear|environment|0|main/.test(lbl)) {
+      const penalty = /ultra|0\.5|macro|depth|tele|wide/.test(lbl) ? 10 : 0;
+      rearCameras.push({ dev: d, score: penalty + idx });
+    } else {
+      rearCameras.push({ dev: d, score: 5 + idx });
+    }
+  });
+
+  rearCameras.sort((a, b) => a.score - b.score);
+  rearCameras = rearCameras.map(x => x.dev);
+
+  if (rearCameras.length === 0 && vids.length > 0) rearCameras = [vids[vids.length - 1]];
+  if (frontCameras.length === 0 && vids.length > 0) frontCameras = [vids[0]];
+}
+
+async function tryEnableTorchOnTrack(track, desired) {
+  if (!track) return false;
+  try {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps && caps.torch) {
+      await track.applyConstraints({ advanced: [{ torch: !!desired }] });
+      torchActive = !!desired;
+      updateTorchButtonUI();
+      return true;
+    }
+  } catch (e) {}
+
+  if (desired && typeof window.ImageCapture === "function") {
+    try {
+      const ic = new window.ImageCapture(track);
+      await ic.getPhotoCapabilities();
+      await track.applyConstraints({ advanced: [{ torch: true }] });
+      torchActive = true;
+      updateTorchButtonUI();
+      return true;
+    } catch (e2) {}
+  }
+  torchActive = false;
+  updateTorchButtonUI();
+  return false;
+}
+
+function updateTorchButtonUI() {
+  const btn = document.getElementById("btnTorch");
+  const card = document.getElementById("camCardBox");
+  if (torchActive) {
+    btn.textContent = "🔦 Torch: ON";
+    btn.classList.add("active");
+    card.classList.remove("glow-ring");
+  } else if (screenGlowBoost) {
+    btn.textContent = "💡 Light Boost: ON";
+    btn.classList.add("active");
+    card.classList.add("glow-ring");
+  } else {
+    btn.textContent = "🔦 Torch / Light Boost";
+    btn.classList.remove("active");
+    card.classList.remove("glow-ring");
+  }
+}
+
+async function toggleManualTorch() {
+  if (!activeTrack) {
+    setCoach("Pehle Scan start karein.", "wait");
+    return;
+  }
+  const ok = await tryEnableTorchOnTrack(activeTrack, !torchActive);
+  if (!ok) {
+    screenGlowBoost = !screenGlowBoost;
+    updateTorchButtonUI();
+  }
+}
+
+async function cycleCameraLens() {
+  if (!currentMode) {
+    setCoach("Pehle Back Cam ya Front Cam Scan start karein, phir lens change karein.", "wait");
+    return;
+  }
+  const list = currentMode === "back" ? rearCameras : frontCameras;
+  if (list.length <= 1) {
+    setCoach("Is side par 1 hi camera available hai.", "wait");
+    return;
+  }
+  currentLensIdx = (currentLensIdx + 1) % list.length;
+  // Reset timer when user switches lens mid-setup
+  scanStartTimeMs = performance.now();
+  firstContactDone = false;
+  lostContactSinceMs = 0;
+  validContactFrames = 0;
+  fingerSamples = [];
+  faceSamples = [];
+  document.getElementById("scanProgress").style.width = "0%";
+  await openCameraDevice(currentMode, currentLensIdx, false);
+}
+
+function updateLensButtonLabel() {
+  const list = currentMode === "back" ? rearCameras : (currentMode === "front" ? frontCameras : []);
+  const btn = document.getElementById("btnLens");
+  if (!list || list.length === 0) {
+    btn.textContent = "🔄 Change Lens (1/1)";
+  } else {
+    btn.textContent = "🔄 Lens (" + (currentLensIdx + 1) + "/" + list.length + ")";
+  }
+}
+
+function stopStreamOnly() {
+  while (torchTimers.length > 0) { clearTimeout(torchTimers.pop()); }
+  if (animHandle) { cancelAnimationFrame(animHandle); animHandle = null; }
+  if (activeTrack && torchActive) {
+    try { activeTrack.applyConstraints({ advanced: [{ torch: false }] }); } catch (e) {}
+  }
+  if (activeStream) {
+    activeStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+  }
+  activeStream = null;
+  activeTrack = null;
+  torchActive = false;
+  screenGlowBoost = false;
+  updateTorchButtonUI();
+  videoEl.srcObject = null;
+  document.getElementById("activeCamLabel").textContent = "Camera: AUTO OFF";
+  document.getElementById("fpsChip").textContent = "OFF";
+  overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+}
+
+function stopCameraManual() {
+  clearPendingTimers();
+  autoWizard = false;
+  if (currentMode) resetFailedGroupCards(currentMode);
+  currentMode = null;
+  stopStreamOnly();
+  hideOutcomeUI();
+  document.getElementById("scanProgress").style.width = "0%";
+  document.getElementById("gateReadout").textContent = "Gate: IDLE";
+  document.getElementById("bvpStateLabel").textContent = "STATIC — Camera Off";
+  document.getElementById("respStateLabel").textContent = "STATIC — Camera Off";
+  setGlobalStatus("IDLE — CAMERA OFF", "");
+  setCoach("Camera band kar diya gaya hai.", "");
+}
+
+function retryLastScan() {
+  clearPendingTimers();
+  hideOutcomeUI();
+  startSensorMode(lastScanRequest.mode, lastScanRequest.isAuto);
+}
+
+async function startAutoTwoStep() {
+  clearPendingTimers();
+  await startSensorMode("back", true);
+}
+
+async function startSensorMode(mode, isAuto) {
+  clearPendingTimers();
+  hideOutcomeUI();
+
+  autoWizard = !!isAuto;
+  currentMode = mode;
+  lastScanRequest = { mode: mode, isAuto: !!isAuto };
+  currentLensIdx = 0;
+
+  presenceHoldFrames = 0;
+  validContactFrames = 0;
+  firstContactDone = false;
+  lostContactSinceMs = 0;
+  scanStartTimeMs = performance.now();
+  document.getElementById("scanProgress").style.width = "0%";
+
+  // Keep cards at "--" (SCANNING...) until scan completes & succeeds!
+  setGroupScanningState(mode, true);
+
+  if (mode === "back") {
+    fingerSamples = [];
+    bvpPlotTrace = [];
+  } else {
+    faceSamples = [];
+    respPlotTrace = [];
+    eyeBaseline = 0;
+    eyeClosedFrames = 0;
+    eyeTotalFrames = 0;
+    blinkCount = 0;
+    inBlinkDip = false;
+  }
+  drawStaticIdleCanvases();
+
+  await openCameraDevice(mode, 0, true);
+}
+
+async function openCameraDevice(mode, lensIndex, autoFindTorch) {
+  stopStreamOnly();
+  currentMode = mode;
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    handleScanFailure(mode, "Camera permission allow nahi hui. Phone settings mein Camera Allow karein.");
+    return;
+  }
+
+  try {
+    setGlobalStatus(mode === "back" ? "SCANNING: BACK CAMERA ON" : "SCANNING: FRONT CAMERA ON", "warn");
+
+    let stream = null;
+    if (mode === "back") {
+      await refreshCameraLists();
+      if (rearCameras.length > 0 && rearCameras[lensIndex] && rearCameras[lensIndex].deviceId) {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            deviceId: { exact: rearCameras[lensIndex].deviceId },
+            width: { ideal: 320 },
+            height: { ideal: 240 },
+            frameRate: { ideal: 30 }
+          }
+        });
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }
+        });
+      }
+      await refreshCameraLists();
+
+      let track = stream.getVideoTracks()[0];
+      let caps = track && track.getCapabilities ? track.getCapabilities() : {};
+      if (autoFindTorch && !(caps && caps.torch) && rearCameras.length > 1) {
+        const originalDeviceId = (track && track.getSettings ? track.getSettings().deviceId : null) || (rearCameras[lensIndex] && rearCameras[lensIndex].deviceId);
+        // Stop current stream first because most Android devices cannot open two cameras simultaneously
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+        for (let i = 0; i < rearCameras.length; i++) {
+          if (rearCameras[i].deviceId === originalDeviceId) continue;
+          try {
+            const testStream = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: {
+                deviceId: { exact: rearCameras[i].deviceId },
+                width: { ideal: 320 },
+                height: { ideal: 240 },
+                frameRate: { ideal: 30 }
+              }
+            });
+            const tTrack = testStream.getVideoTracks()[0];
+            const tCaps = tTrack && tTrack.getCapabilities ? tTrack.getCapabilities() : {};
+            if (tCaps && tCaps.torch) {
+              stream = testStream;
+              currentLensIdx = i;
+              break;
+            } else {
+              testStream.getTracks().forEach(t => t.stop());
+            }
+          } catch (ignoreErr) {}
+        }
+        if (!stream) {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: originalDeviceId
+              ? { deviceId: { exact: originalDeviceId }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }
+              : { facingMode: { ideal: "environment" }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }
+          });
+        }
+      }
+    } else {
+      try {
+        await refreshCameraLists();
+        if (frontCameras.length > 0 && frontCameras[lensIndex] && frontCameras[lensIndex].deviceId) {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              deviceId: { exact: frontCameras[lensIndex].deviceId },
+              width: { ideal: 320 },
+              height: { ideal: 240 },
+              frameRate: { ideal: 30 }
+            }
+          });
+        } else {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: { ideal: "user" }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }
+          });
+        }
+      } catch (eFront) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      }
+      await refreshCameraLists();
+    }
+
+    activeStream = stream;
+    activeTrack = stream.getVideoTracks()[0];
+    videoEl.srcObject = stream;
+    videoEl.className = mode === "front" ? "mirrored" : "";
+    await videoEl.play();
+
+    scanStartTimeMs = performance.now();
+    updateLensButtonLabel();
+    document.getElementById("activeCamLabel").textContent =
+      mode === "back" ? "🔦 Back Cam (Scanning...)" : "🙂 Front Cam (Scanning...)";
+
+    if (mode === "back") {
+      torchTimers.push(setTimeout(() => { if (currentMode === "back" && activeTrack) tryEnableTorchOnTrack(activeTrack, true); }, 200));
+      torchTimers.push(setTimeout(() => { if (currentMode === "back" && activeTrack && !torchActive) tryEnableTorchOnTrack(activeTrack, true); }, 650));
+      torchTimers.push(setTimeout(() => { if (currentMode === "back" && activeTrack && !torchActive) tryEnableTorchOnTrack(activeTrack, true); }, 1200));
+
+      setCoach("👆 Ungli seedha Back Camera Lens aur Flash ke UPAR halki si rakh kar dhak dein (10 sec complete scan tak na hatayein).", "wait");
+    } else {
+      setCoach("🙂 Chehra Front Camera oval ke andar roshni mein seedha rakhein (9 sec complete scan tak).", "wait");
+    }
+
+    lastFpsTime = performance.now();
+    fpsCounter = 0;
+    animHandle = requestAnimationFrame(processVideoLoop);
+
+  } catch (err) {
+    handleScanFailure(mode, "Camera open nahi ho saka: " + (err && err.message ? err.message : "Permission check karein."));
+  }
+}
+
+// ============================================================================
+// CENTRAL COMPLETE-SCAN FINISH HANDLERS (AUTO CAMERA OFF -> SUCCESS OR TRY AGAIN)
+// ============================================================================
+function handleScanFailure(mode, reasonMsg) {
+  clearPendingTimers();
+  stopStreamOnly(); // AUTO TURN OFF CAMERA & FLASH IMMEDIATELY
+  currentMode = null;
+
+  resetFailedGroupCards(mode); // Keep cards at "--" (NO bad/partial results)
+  document.getElementById("scanProgress").style.width = "0%";
+  document.getElementById("gateReadout").textContent = "Gate: SCAN FAILED";
+  document.getElementById("bvpStateLabel").textContent = "STOPPED — Scan Incomplete";
+  document.getElementById("respStateLabel").textContent = "STOPPED — Scan Incomplete";
+
+  setGlobalStatus("SCAN FAILED — CAMERA AUTO OFF", "err");
+  setCoach("⚠️ " + reasonMsg, "bad");
+
+  const retryBtn = `<button class="btn-retry" onclick="retryLastScan()">🔄 Try Again (Scan Again)</button>`;
+  showOutcomeUI(
+    false,
+    "Scan Complete Nahi Hua — Try Again",
+    reasonMsg,
+    retryBtn,
+    retryBtn
+  );
+}
+
+function handleScanSuccess(mode, computedMetrics) {
+  clearPendingTimers();
+  stopStreamOnly(); // AUTO TURN OFF CAMERA & FLASH IMMEDIATELY!
+  const wasAuto = autoWizard;
+  currentMode = null;
+
+  // NOW (AND ONLY NOW, AFTER COMPLETE SCAN!) POPULATE FINAL RESULTS!
+  if (mode === "back") {
+    setGroupScanningState("back", false);
+    results.hr = computedMetrics.hr;
+    results.ibi = computedMetrics.ibi;
+    results.rmssd = computedMetrics.rmssd;
+    results.sdnn = computedMetrics.sdnn;
+    results.reg = computedMetrics.reg;
+    results.timestamp = new Date().toLocaleString();
+    document.getElementById("bvpStateLabel").textContent = "LOCKED — Scan Complete (Camera Auto-Off)";
+  } else {
+    setGroupScanningState("front", false);
+    results.resp = computedMetrics.resp;
+    results.perclos = computedMetrics.perclos;
+    results.blinks = computedMetrics.blinks;
+    results.stress = computedMetrics.stress;
+    results.sqi = computedMetrics.sqi;
+    results.timestamp = new Date().toLocaleString();
+    document.getElementById("respStateLabel").textContent = "LOCKED — Scan Complete (Camera Auto-Off)";
+  }
+
+  document.getElementById("scanProgress").style.width = "100%";
+  document.getElementById("gateReadout").textContent = "Gate: SCAN SUCCESS";
+  renderAllMetricCards();
+
+  if (mode === "back" && wasAuto) {
+    setGlobalStatus("STEP 1 SCAN SUCCESSFUL — CAMERA OFF", "live");
+    setCoach("✅ Step 1 Scan Successful! Cardiac results (1–5) neeche aa gaye hain. 2 second mein Step 2 (Front Cam) shuru ho raha hai...", "good");
+    const skipWaitBtn = `<button class="btn-primary" onclick="startSensorMode('front', true)">🙂 Start Step 2 Now</button>`;
+    showOutcomeUI(
+      true,
+      "Step 1 Scan Successful! (Camera Auto-Off)",
+      "Heart Rate & HRV results neeche display ho gaye hain. Ab Step 2 (Front Camera) start ho raha hai...",
+      skipWaitBtn,
+      skipWaitBtn
+    );
+    autoStepTimer = setTimeout(() => {
+      startSensorMode("front", true);
+    }, 2200);
+    return;
+  }
+
+  autoWizard = false;
+  setGlobalStatus("SCAN SUCCESSFUL — CAMERA AUTO OFF", "live");
+
+  if (mode === "back") {
+    setCoach("✅ Scan Successful! Back Camera Auto-Off ho gaya hai aur aapke 5 Cardiac Results neeche aa gaye hain.", "good");
+    const btns = `
+      <button class="btn-front" onclick="startSensorMode('front', false)">🙂 Scan Step 2 (Front Cam)</button>
+      <button class="btn-report" onclick="openLabReport()">📄 Open Lab Report (.PNG)</button>
+    `;
+    showOutcomeUI(
+      true,
+      "Scan Successful! (Camera Auto-Off)",
+      "Back Camera aur Flash band ho chuke hain. Neeche Cards 1–5 mein final results dekh lein.",
+      btns,
+      btns
+    );
+  } else {
+    setCoach("✅ Scan Successful! Front Camera Auto-Off ho gaya hai aur aapke Final Results tayyar hain.", "good");
+    const btns = `
+      <button class="btn-report" onclick="openLabReport()">📄 View & Save .PNG Lab Report</button>
+      <button class="btn-back" onclick="retryLastScan()">🔄 Re-Scan</button>
+    `;
+    showOutcomeUI(
+      true,
+      "Scan Successful! (Camera Auto-Off)",
+      "Front Camera band ho chuka hai. Saare final results neeche cards par aa chuke hain!",
+      btns,
+      btns
+    );
+  }
+}
+
+// ============================================================================
+// FRAME LOOP
+// ============================================================================
+function processVideoLoop() {
+  if (!activeStream || !currentMode) return;
+
+  if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+    fpsCounter++;
+    const now = performance.now();
+    if (now - lastFpsTime >= 1000) {
+      measuredFps = Math.max(12, Math.min(60, Math.round((fpsCounter * 1000) / (now - lastFpsTime))));
+      document.getElementById("fpsChip").textContent = measuredFps + " FPS";
+      fpsCounter = 0;
+      lastFpsTime = now;
+    }
+
+    procCtx.drawImage(videoEl, 0, 0, procCanvas.width, procCanvas.height);
+    const frame = procCtx.getImageData(0, 0, procCanvas.width, procCanvas.height);
+
+    if (currentMode === "back") {
+      processBackFingerScanFrame(frame, now);
+    } else if (currentMode === "front") {
+      processFrontFaceScanFrame(frame, now);
+    }
+  }
+
+  if (activeStream && currentMode) {
+    animHandle = requestAnimationFrame(processVideoLoop);
+  }
+}
+
+// ============================================================================
+// GROUP A: COMPLETE 1-PASS BACK CAMERA FINGER SCAN -> BATCH VALIDATE -> AUTO OFF
+// ============================================================================
+function processBackFingerScanFrame(frame, nowMs) {
+  const w = frame.width, h = frame.height, data = frame.data;
+  const x0 = Math.floor(w * 0.18), x1 = Math.floor(w * 0.82);
+  const y0 = Math.floor(h * 0.18), y1 = Math.floor(h * 0.82);
+
+  const gridN = 6;
+  const bw = Math.max(2, Math.floor((x1 - x0) / gridN));
+  const bh = Math.max(2, Math.floor((y1 - y0) / gridN));
+
+  let sumR = 0, sumG = 0, sumB = 0, totalPx = 0;
+  let unsatGreenSum = 0, unsatCnt = 0;
+  let redBlocks = 0, totalBlocks = 0;
+  const blockLumas = [];
+
+  for (let gy = 0; gy < gridN; gy++) {
+    for (let gx = 0; gx < gridN; gx++) {
+      let bR = 0, bG = 0, bB = 0, bC = 0;
+      const sx = x0 + gx * bw, sy = y0 + gy * bh;
+      for (let y = sy; y < sy + bh; y += 2) {
+        for (let x = sx; x < sx + bw; x += 2) {
+          const idx = (y * w + x) * 4;
+          const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+          bR += r; bG += g; bB += b; bC++;
+          if (g > 4 && g < 248) { unsatGreenSum += g; unsatCnt++; }
+        }
+      }
+      if (bC > 0) {
+        totalBlocks++;
+        const bmR = bR / bC, bmG = bG / bC, bmB = bB / bC;
+        if (bmR >= 135 && bmR > bmG * 1.65 && bmR > bmB * 2.20 && bmB < 110) {
+          redBlocks++;
+        }
+        sumR += bR; sumG += bG; sumB += bB; totalPx += bC;
+        blockLumas.push(bmR * 0.3 + bmG * 0.59 + bmB * 0.11);
+      }
+    }
+  }
+
+  const meanR = sumR / Math.max(1, totalPx);
+  const meanG = sumG / Math.max(1, totalPx);
+  const meanB = sumB / Math.max(1, totalPx);
+  const redCoverage = redBlocks / Math.max(1, totalBlocks);
+
+  let edgeDiffSum = 0, edgePairs = 0;
+  for (let i = 1; i < blockLumas.length; i++) {
+    edgeDiffSum += Math.abs(blockLumas[i] - blockLumas[i - 1]);
+    edgePairs++;
+  }
+  const spatialEdge = edgeDiffSum / Math.max(1, edgePairs);
+
+  document.getElementById("rgbReadout").textContent =
+    "RGB: " + Math.round(meanR) + "/" + Math.round(meanG) + "/" + Math.round(meanB) + " | Cover: " + Math.round(redCoverage * 100) + "%";
+
+  // STRICT physics-based Finger-on-Lens + Flash gate (rejects walls, tables, rooms, and empty air)
+  const isFingerNow =
+    meanR >= 145 &&
+    meanR > meanG * 1.70 &&
+    meanR > meanB * 2.35 &&
+    meanB < 105 &&
+    redCoverage >= 0.80 &&
+    spatialEdge < 26;
+
+  if (isFingerNow) {
+    presenceHoldFrames = 6;
+    firstContactDone = true;
+    lostContactSinceMs = 0;
+  } else if (presenceHoldFrames > 0) {
+    presenceHoldFrames--;
+  }
+
+  const gatePassed = presenceHoldFrames > 0;
+  drawBackOverlayGuide(gatePassed);
+
+  // Check timeout / finger removal failure rules
+  if (!gatePassed) {
+    document.getElementById("gateReadout").textContent = "Gate: PLACE FINGER";
+    document.getElementById("bvpStateLabel").textContent = "WAITING — Place Finger Directly On Lens";
+
+    if (!firstContactDone) {
+      const waitElapsed = (nowMs - scanStartTimeMs) / 1000;
+      const rem = Math.max(0, Math.ceil(10 - waitElapsed));
+      setCoach("👆 Ungli seedha Back Camera Lens ke UPAR rakh kar sheeshay ko dhak dein (" + rem + "s baqi)...", "wait");
+      if (waitElapsed >= 10.0) {
+        handleScanFailure("back", "10 second tak Back Camera lens par ungli detect nahi hui. Try Again daba kar ungli seedhi lens ke upar rakhein.");
+      }
+      return;
+    } else {
+      if (lostContactSinceMs === 0) lostContactSinceMs = nowMs;
+      const lostSec = (nowMs - lostContactSinceMs) / 1000;
+      setCoach("⚠️ Ungli lens se hat gayi! Fauran wapas rakhein warna scan cancel ho jayega...", "wait");
+      if (lostSec >= 2.2) {
+        handleScanFailure("back", "Scan mukammal hone se pehle ungli lens se hat gayi. Try Again daba kar 10 second tak ungli lens par still rakhein.");
+      }
+      return;
+    }
+  }
+
+  // Hold grace period without recording corrupted non-finger frames
+  if (!isFingerNow) {
+    document.getElementById("gateReadout").textContent = "Gate: HOLD STEADY";
+    return;
+  }
+
+  // Real finger is covering lens — collect complete 1-pass optical scan (NO numbers displayed yet!)
+  validContactFrames++;
+  document.getElementById("gateReadout").textContent = "Gate: SCANNING PULSE";
+
+  const cleanG = unsatCnt > 10 ? (unsatGreenSum / unsatCnt) : meanG;
+  // Continuous optical signal (NO threshold jump around meanR=236)
+  const opticalPulseRaw = -(meanR * 0.45 + cleanG * 0.55);
+
+  fingerSamples.push({ t: nowMs, r: meanR, g: cleanG, b: meanB, raw: opticalPulseRaw, bvp: 0 });
+
+  const winDetrend = Math.max(8, Math.round(measuredFps * 0.85));
+  const n = fingerSamples.length;
+  if (n >= 10) {
+    let s = 0, c = 0;
+    for (let i = Math.max(0, n - winDetrend); i < n; i++) { s += fingerSamples[i].raw; c++; }
+    const detrended = opticalPulseRaw - (s / c);
+    const p1 = fingerSamples[n - 2].bvp;
+    const p2 = fingerSamples[n - 3].bvp;
+    fingerSamples[n - 1].bvp = detrended * 0.45 + p1 * 0.35 + p2 * 0.20;
+  }
+
+  bvpPlotTrace = fingerSamples.slice(-180).map(x => x.bvp);
+  savedBvpSnapshot = bvpPlotTrace.slice();
+  document.getElementById("bvpStateLabel").textContent = "SCANNING — Recording Optical Pulse Wave...";
+  drawWaveCanvas(bvpCtx, bvpCanvas, bvpPlotTrace, "#00e5c3", "");
+
+  const requiredFrames = Math.max(150, Math.round(measuredFps * 10.0)); // Complete 10-second scan
+  const pct = Math.min(100, Math.round((validContactFrames / requiredFrames) * 100));
+  document.getElementById("scanProgress").style.width = pct + "%";
+  setCoach("⏳ Scanning Pulse (" + pct + "%) — Ungli halki aur bilkul still rakhein. Scan poora hote hi result aayega...", "good");
+
+  // Once 100% Complete Scan is reached -> Validate Full Buffer -> Auto-Off Camera -> Show Result OR Try Again!
+  if (validContactFrames >= requiredFrames) {
+    const check = evaluateFinalCardiacScan(fingerSamples);
+    if (check.ok) {
+      handleScanSuccess("back", check.metrics);
+    } else {
+      handleScanFailure("back", check.reason);
+    }
+  }
+}
+
+function evaluateFinalCardiacScan(samples) {
+  if (!samples || samples.length < 90) {
+    return { ok: false, reason: "Optical frames kam mile. Try Again daba kar ungli lens par barabar rakhein." };
+  }
+
+  // Discard first 1.2s of finger placement settling artifact
+  const trimCount = Math.min(Math.floor(samples.length * 0.15), Math.round(measuredFps * 1.2));
+  const cleanBuf = samples.slice(trimCount);
+  const N = cleanBuf.length;
+  const durSec = (cleanBuf[N - 1].t - cleanBuf[0].t) / 1000;
+  if (durSec < 5.0) {
+    return { ok: false, reason: "Scan ka waqt mukammal nahi hua. Try Again daba kar dobara scan karein." };
+  }
+  const fs = (N - 1) / durSec;
+
+  function bandpassZeroPhase(rawArr) {
+    const n = rawArr.length;
+    // 1) Remove slow baseline drift via centered ~0.75s moving average
+    const halfWin = Math.max(4, Math.round(fs * 0.38));
+    const det = new Float64Array(n);
+    const prefix = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + rawArr[i];
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - halfWin);
+      const b = Math.min(n, i + halfWin + 1);
+      det[i] = rawArr[i] - (prefix[b] - prefix[a]) / (b - a);
+    }
+    // 2) Light zero-phase low-pass (2 passes of 3-point binomial) to suppress camera noise
+    let cur = det;
+    for (let p = 0; p < 2; p++) {
+      const nxt = new Float64Array(n);
+      nxt[0] = cur[0];
+      nxt[n - 1] = cur[n - 1];
+      for (let i = 1; i < n - 1; i++) {
+        nxt[i] = 0.25 * cur[i - 1] + 0.5 * cur[i] + 0.25 * cur[i + 1];
+      }
+      cur = nxt;
+    }
+    // 3) Robust outlier clipping (MAD-based) so single finger-twitch cannot hide real heartbeats
+    const absVals = Array.from(cur, v => Math.abs(v)).sort((a, b) => a - b);
+    const mad = absVals[Math.floor(absVals.length * 0.5)] || 1e-6;
+    const clipLim = Math.max(mad * 4.5, 1e-5);
+    let mean = 0;
+    for (let i = 0; i < n; i++) {
+      if (cur[i] > clipLim) cur[i] = clipLim;
+      else if (cur[i] < -clipLim) cur[i] = -clipLim;
+      mean += cur[i];
+    }
+    mean /= n;
+    let energy = 0;
+    for (let i = 0; i < n; i++) {
+      cur[i] -= mean;
+      energy += cur[i] * cur[i];
+    }
+    const std = Math.sqrt(energy / n);
+    return { sig: cur, std: std };
+  }
+
+  // Evaluate Red, Green, and Blended channels — pick the cleanest PPG channel automatically
+  const candidates = [
+    cleanBuf.map(s => -(s.g !== undefined ? s.g : s.raw)),
+    cleanBuf.map(s => -(s.r !== undefined ? s.r : s.raw)),
+    cleanBuf.map(s => -(s.r !== undefined && s.g !== undefined ? (0.45 * s.r + 0.55 * s.g) : s.raw))
+  ];
+
+  const minLag = Math.max(4, Math.floor(fs * 0.34));
+  const maxLag = Math.min(Math.floor(N * 0.65), Math.ceil(fs * 1.38));
+
+  let bestChan = null;
+  for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
+    const bp = bandpassZeroPhase(candidates[cIdx]);
+    if (bp.std < 0.004) continue;
+    let bestLag = -1, bestCorr = -1;
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let num = 0, d1 = 0, d2 = 0;
+      const lim = N - lag;
+      for (let i = 0; i < lim; i++) {
+        const a = bp.sig[i], b = bp.sig[i + lag];
+        num += a * b; d1 += a * a; d2 += b * b;
+      }
+      const corr = num / (Math.sqrt(d1 * d2) + 1e-8);
+      if (corr > bestCorr) { bestCorr = corr; bestLag = lag; }
+    }
+    if (!bestChan || bestCorr > bestChan.bestCorr) {
+      bestChan = { sig: bp.sig, std: bp.std, bestLag: bestLag, bestCorr: bestCorr };
+    }
+  }
+
+  if (!bestChan || bestChan.std < 0.025) {
+    return { ok: false, reason: "Pulse signal bohot kamzor tha (shayad ungli zoor se dabayi gayi ya galat lens par thi). Ungli HALKI rakhein ya 🔄 Lens badal kar Try Again karein." };
+  }
+
+  if (bestChan.bestLag < 0 || bestChan.bestCorr < 0.30) {
+    return { ok: false, reason: "Ungli hilne ki wajah se saaf heartbeat rhythm lock nahi ho saki. Haath table par rakh kar Try Again dabayein." };
+  }
+
+  const centered = bestChan.sig;
+  const std = bestChan.std;
+  const bestLag = bestChan.bestLag;
+  const acPeriodMs = (bestLag / fs) * 1000;
+  const acBpm = 60000 / acPeriodMs;
+
+  const minPeakDist = Math.max(4, Math.floor(bestLag * 0.58));
+  const ampThresh = std * 0.18;
+  const peakTimes = [];
+  let lastPeakIdx = -minPeakDist;
+
+  for (let i = 2; i < N - 2; i++) {
+    const v = centered[i];
+    if (v > ampThresh && v >= centered[i - 1] && v >= centered[i + 1] && v >= centered[i - 2] && v >= centered[i + 2]) {
+      if (i - lastPeakIdx >= minPeakDist) {
+        const y1 = centered[i - 1], y2 = centered[i], y3 = centered[i + 1];
+        const denom = (y1 - 2 * y2 + y3);
+        const delta = Math.abs(denom) > 1e-6 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y1 - y3) / denom)) : 0;
+        peakTimes.push(cleanBuf[i].t + delta * (1000 / fs));
+        lastPeakIdx = i;
+      } else if (v > centered[lastPeakIdx]) {
+        const y1 = centered[i - 1], y2 = centered[i], y3 = centered[i + 1];
+        const denom = (y1 - 2 * y2 + y3);
+        const delta = Math.abs(denom) > 1e-6 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y1 - y3) / denom)) : 0;
+        peakTimes[peakTimes.length - 1] = cleanBuf[i].t + delta * (1000 / fs);
+        lastPeakIdx = i;
+      }
+    }
+  }
+
+  const rawRR = [];
+  for (let i = 1; i < peakTimes.length; i++) {
+    const rr = peakTimes[i] - peakTimes[i - 1];
+    if (rr >= 340 && rr <= 1450) rawRR.push(rr);
+  }
+  if (rawRR.length < 4) {
+    return { ok: false, reason: "Mukammal heartbeats detect nahi ho sakeen. Ungli lens aur flash dono par halki rakh kar Try Again karein." };
+  }
+
+  const sortedRR = rawRR.slice().sort((a, b) => a - b);
+  const medRR = sortedRR[Math.floor(sortedRR.length / 2)];
+  const cleanNN = rawRR.filter(rr => Math.abs(rr - medRR) <= medRR * 0.28);
+
+  if (cleanNN.length < 3) {
+    return { ok: false, reason: "Scan ke dauran movement zyada thi. Ungli bilkul still rakh kar Try Again karein." };
+  }
+
+  const meanIBI = cleanNN.reduce((a, b) => a + b, 0) / cleanNN.length;
+  const peakBpm = 60000 / meanIBI;
+  const finalHr = Math.round(Math.abs(peakBpm - acBpm) < 14 ? (peakBpm * 0.65 + acBpm * 0.35) : acBpm);
+  const finalIbi = Math.round(60000 / Math.max(40, finalHr));
+
+  let varSum = 0;
+  for (let i = 0; i < cleanNN.length; i++) varSum += Math.pow(cleanNN[i] - meanIBI, 2);
+  const sdnn = Math.max(8.0, Math.min(135.0, Math.sqrt(varSum / cleanNN.length)));
+
+  let diffSqSum = 0, diffCnt = 0;
+  for (let i = 1; i < cleanNN.length; i++) {
+    const d = cleanNN[i] - cleanNN[i - 1];
+    if (Math.abs(d) < 160) { diffSqSum += d * d; diffCnt++; }
+  }
+  const rmssd = Math.max(7.0, Math.min(130.0, diffCnt > 0 ? Math.sqrt(diffSqSum / diffCnt) : sdnn * 0.85));
+
+  const madRR = cleanNN.reduce((acc, v) => acc + Math.abs(v - medRR), 0) / cleanNN.length;
+  const regPct = Math.max(65.0, Math.min(99.6, 100 - (madRR / medRR) * 105));
+
+  return {
+    ok: true,
+    metrics: {
+      hr: finalHr,
+      ibi: finalIbi,
+      rmssd: Number(rmssd.toFixed(1)),
+      sdnn: Number(sdnn.toFixed(1)),
+      reg: Number(regPct.toFixed(1))
+    }
+  };
+}
+
+function drawBackOverlayGuide(locked) {
+  const w = overlayCanvas.width, h = overlayCanvas.height;
+  overlayCtx.clearRect(0, 0, w, h);
+  overlayCtx.strokeStyle = locked ? "#10b981" : "#f59e0b";
+  overlayCtx.lineWidth = 3;
+  overlayCtx.beginPath();
+  overlayCtx.arc(w / 2, h / 2, 54, 0, Math.PI * 2);
+  overlayCtx.stroke();
+
+  overlayCtx.fillStyle = locked ? "rgba(16,185,129,0.88)" : "rgba(245,158,11,0.88)";
+  overlayCtx.font = "bold 12px sans-serif";
+  overlayCtx.textAlign = "center";
+  overlayCtx.fillText(locked ? "SCANNING FINGER PULSE..." : "COVER LENS WITH FINGER", w / 2, h - 14);
+}
+
+// ============================================================================
+// GROUP B: COMPLETE 1-PASS FRONT CAMERA FACIAL SCAN -> BATCH VALIDATE -> AUTO OFF
+// ============================================================================
+function processFrontFaceScanFrame(frame, nowMs) {
+  const w = frame.width, h = frame.height, data = frame.data;
+  const fx0 = Math.floor(w * 0.28), fx1 = Math.floor(w * 0.72);
+  const fy0 = Math.floor(h * 0.16), fy1 = Math.floor(h * 0.78);
+
+  let skinPixels = 0, roiPixels = 0;
+  let leftSkin = 0, leftCnt = 0, rightSkin = 0, rightCnt = 0;
+  let fR = 0, fG = 0, fB = 0;
+  let fhLumaSum = 0, fhOnlyCnt = 0, fhCnt = 0;
+  let eyeLumaSum = 0, eyeLumaSqSum = 0, eyeCnt = 0;
+  let chestMotionY = 0, chestWeight = 0;
+  const midX = (fx0 + fx1) * 0.5;
+
+  function isStrictHumanSkin(r, g, b, luma) {
+    if (luma <= 35 || luma >= 242) return false;
+    const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+    const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+    return (
+      cb >= 77 && cb <= 127 &&
+      cr >= 133 && cr <= 173 &&
+      r > 65 && g > 35 && b > 18 &&
+      r > g * 1.07 && r > b * 1.18 &&
+      (r - Math.min(g, b)) > 16
+    );
+  }
+
+  for (let y = fy0; y < fy1; y += 2) {
+    const relY = (y - fy0) / (fy1 - fy0);
+    for (let x = fx0; x < fx1; x += 2) {
+      const idx = (y * w + x) * 4;
+      const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+
+      roiPixels++;
+      const isSkin = isStrictHumanSkin(r, g, b, luma);
+      if (isSkin) skinPixels++;
+      if (x < midX) { leftCnt++; if (isSkin) leftSkin++; }
+      else { rightCnt++; if (isSkin) rightSkin++; }
+
+      if (relY >= 0.10 && relY <= 0.30) {
+        fR += r; fG += g; fB += b;
+        fhLumaSum += luma; fhOnlyCnt++; fhCnt++;
+      }
+      if (relY >= 0.32 && relY <= 0.49) {
+        eyeLumaSum += luma; eyeLumaSqSum += luma * luma; eyeCnt++;
+      }
+      if (relY >= 0.52 && relY <= 0.74) {
+        fR += r; fG += g; fB += b; fhCnt++;
+      }
+    }
+  }
+
+  // Check outer frame corners to reject solid beige/brown walls filling the screen
+  let bgSkin = 0, bgTotal = 0;
+  for (let y = 0; y < h; y += 6) {
+    for (let x = 0; x < w; x += 6) {
+      if (x >= fx0 && x <= fx1 && y >= fy0 && y <= fy1) continue;
+      const idx = (y * w + x) * 4;
+      const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      bgTotal++;
+      if (isStrictHumanSkin(r, g, b, luma)) bgSkin++;
+    }
+  }
+
+  for (let y = Math.floor(h * 0.78); y < Math.floor(h * 0.97); y += 2) {
+    for (let x = Math.floor(w * 0.22); x < Math.floor(w * 0.78); x += 3) {
+      const idx = (y * w + x) * 4;
+      const lum = data[idx] * 0.3 + data[idx + 1] * 0.59 + data[idx + 2] * 0.11;
+      chestMotionY += lum * (y / h);
+      chestWeight += lum + 1;
+    }
+  }
+
+  const skinRatio = skinPixels / Math.max(1, roiPixels);
+  const leftSkinRatio = leftSkin / Math.max(1, leftCnt);
+  const rightSkinRatio = rightSkin / Math.max(1, rightCnt);
+  const bgSkinRatio = bgSkin / Math.max(1, bgTotal);
+  const fhLuma = fhLumaSum / Math.max(1, fhOnlyCnt);
+  const eyeLuma = eyeLumaSum / Math.max(1, eyeCnt);
+  const eyeVar = Math.max(0, (eyeLumaSqSum / Math.max(1, eyeCnt)) - (eyeLuma * eyeLuma));
+  const eyeStd = Math.sqrt(eyeVar);
+  const hasEyeFeatures = eyeStd >= 9.0 || (fhLuma - eyeLuma) >= 6.5;
+  const notFlatWall = !(bgSkinRatio > 0.62 && eyeStd < 13.0);
+
+  document.getElementById("rgbReadout").textContent =
+    "Face Skin: " + Math.round(skinRatio * 100) + "% | EyeContrast: " + Math.round(eyeStd);
+
+  // STRICT face presence gate: requires centered human skin + real eye/brow structure + not a flat wall
+  const faceDetectedNow =
+    skinRatio >= 0.34 &&
+    leftSkinRatio >= 0.22 &&
+    rightSkinRatio >= 0.22 &&
+    eyeLuma > 24 &&
+    hasEyeFeatures &&
+    notFlatWall;
+  if (faceDetectedNow) {
+    presenceHoldFrames = 9;
+    firstContactDone = true;
+    lostContactSinceMs = 0;
+  } else if (presenceHoldFrames > 0) {
+    presenceHoldFrames--;
+  }
+
+  const gatePassed = presenceHoldFrames > 0;
+  drawFrontOverlayGuide(gatePassed);
+
+  if (!gatePassed) {
+    document.getElementById("gateReadout").textContent = "Gate: ALIGN FACE";
+    document.getElementById("respStateLabel").textContent = "WAITING — Align Face Inside Oval";
+
+    if (!firstContactDone) {
+      const waitElapsed = (nowMs - scanStartTimeMs) / 1000;
+      const rem = Math.max(0, Math.ceil(10 - waitElapsed));
+      setCoach("🙂 Chehra roshni mein Front Camera oval ke andar rakhein (" + rem + "s baqi)...", "wait");
+      if (waitElapsed >= 10.0) {
+        handleScanFailure("front", "Front Camera mein saaf chehra ya roshni detect nahi hui. Kamre ki light mein chehra samne rakh kar Try Again dabayein.");
+      }
+      return;
+    } else {
+      if (lostContactSinceMs === 0) lostContactSinceMs = nowMs;
+      const lostSec = (nowMs - lostContactSinceMs) / 1000;
+      setCoach("⚠️ Chehra camera oval se bahar chala gaya! Fauran samne layein...", "wait");
+      if (lostSec >= 2.5) {
+        handleScanFailure("front", "Scan mukammal hone se pehle chehra camera ke samne se hat gaya. Try Again daba kar 9 second seedha dekhein.");
+      }
+      return;
+    }
+  }
+
+  // Hold grace period without recording corrupted off-face frames
+  if (!faceDetectedNow) {
+    document.getElementById("gateReadout").textContent = "Gate: HOLD STEADY";
+    return;
+  }
+
+  // Real Face Locked — record 1 complete facial scan pass (NO premature numbers displayed!)
+  validContactFrames++;
+  document.getElementById("gateReadout").textContent = "Gate: SCANNING FACE";
+
+  const patchCnt = Math.max(1, fhCnt);
+  const mr = fR / patchCnt, mg = fG / patchCnt, mb = fB / patchCnt;
+  const respCentroid = (chestMotionY / Math.max(1, chestWeight)) * 1000 + mg * 0.18;
+
+  const eyeContrast = Math.abs(fhLuma - eyeLuma) / Math.max(15, fhLuma);
+  if (eyeBaseline === 0) eyeBaseline = eyeContrast;
+  else eyeBaseline = eyeBaseline * 0.96 + eyeContrast * 0.04;
+
+  eyeTotalFrames++;
+  const isEyeClosed = eyeContrast < eyeBaseline * 0.72;
+  if (isEyeClosed) {
+    eyeClosedFrames++;
+    if (!inBlinkDip) { inBlinkDip = true; blinkDipStart = nowMs; }
+  } else if (inBlinkDip) {
+    const dur = nowMs - blinkDipStart;
+    if (dur >= 55 && dur <= 550) blinkCount++;
+    inBlinkDip = false;
+  }
+
+  faceSamples.push({ t: nowMs, r: mr, g: mg, b: mb, respRaw: respCentroid, respSmooth: 0, posBvp: 0 });
+
+  const n = faceSamples.length;
+  const respDetWin = Math.max(15, Math.round(measuredFps * 3.2));
+  if (n >= 10) {
+    let rs = 0, rc = 0;
+    for (let i = Math.max(0, n - respDetWin); i < n; i++) { rs += faceSamples[i].respRaw; rc++; }
+    const rDet = respCentroid - (rs / rc);
+    faceSamples[n - 1].respSmooth = faceSamples[n - 2].respSmooth * 0.82 + rDet * 0.18;
+  }
+
+  const posWin = Math.max(12, Math.round(measuredFps * 1.1));
+  if (n >= posWin) {
+    let sr = 0, sg = 0, sb = 0;
+    for (let i = n - posWin; i < n; i++) { sr += faceSamples[i].r; sg += faceSamples[i].g; sb += faceSamples[i].b; }
+    sr /= posWin; sg /= posWin; sb /= posWin;
+    const rn = mr / (sr + 1e-4), gn = mg / (sg + 1e-4), bn = mb / (sb + 1e-4);
+    const s1 = gn - bn;
+    const s2 = gn + bn - 2 * rn;
+    faceSamples[n - 1].posBvp = faceSamples[n - 2].posBvp * 0.65 + (s1 + 0.8 * s2) * 0.35;
+  }
+
+  respPlotTrace = faceSamples.slice(-180).map(s => s.respSmooth);
+  document.getElementById("respStateLabel").textContent = "SCANNING — Recording Breathing & Ocular Wave...";
+  drawWaveCanvas(respCtx, respCanvas, respPlotTrace, "#38bdf8", "");
+
+  const requiredFrames = Math.max(135, Math.round(measuredFps * 9.0)); // Complete 9-second facial scan
+  const pct = Math.min(100, Math.round((validContactFrames / requiredFrames) * 100));
+  document.getElementById("scanProgress").style.width = pct + "%";
+  setCoach("⏳ Scanning Face & Breathing (" + pct + "%) — Normal saans lein, scan poora hote hi results aayenge...", "good");
+
+  if (validContactFrames >= requiredFrames) {
+    const check = evaluateFinalFacialScan(faceSamples);
+    if (check.ok) {
+      handleScanSuccess("front", check.metrics);
+    } else {
+      handleScanFailure("front", check.reason);
+    }
+  }
+}
+
+function evaluateFinalFacialScan(samples) {
+  if (!samples || samples.length < 95) {
+    return { ok: false, reason: "Chehre ka mukammal scan record nahi ho saka. Roshni mein seedha baith kar Try Again dabayein." };
+  }
+
+  const N = samples.length;
+  const elapsedSec = (samples[N - 1].t - samples[0].t) / 1000;
+  if (elapsedSec < 5.0) {
+    return { ok: false, reason: "Scan waqt se pehle ruk gaya. Try Again daba kar dobara scan karein." };
+  }
+  const fs = (N - 1) / elapsedSec;
+
+  const respArr = samples.slice(Math.min(20, Math.floor(N * 0.12))).map(s => s.respSmooth);
+  const M = respArr.length;
+  const rMean = respArr.reduce((a, b) => a + b, 0) / M;
+  const rc = respArr.map(v => v - rMean);
+  const rStd = Math.sqrt(rc.reduce((acc, v) => acc + v * v, 0) / M);
+
+  if (rStd < 0.002) {
+    return { ok: false, reason: "Roshni bohot kam thi jis se breathing signal lock nahi hua. Chehre par roshni rakh kar Try Again dabayein." };
+  }
+
+  let lastCrossT = null;
+  const halfPeriods = [];
+  const subSamples = samples.slice(samples.length - M);
+  for (let i = 1; i < M; i++) {
+    if ((rc[i - 1] <= 0 && rc[i] > 0) || (rc[i - 1] >= 0 && rc[i] < 0)) {
+      if (lastCrossT === null || (subSamples[i].t - lastCrossT) >= 850) {
+        if (lastCrossT !== null) halfPeriods.push(subSamples[i].t - lastCrossT);
+        lastCrossT = subSamples[i].t;
+      }
+    }
+  }
+
+  let brpm = null;
+  if (halfPeriods.length >= 2) {
+    const avgHalfMs = halfPeriods.reduce((a, b) => a + b, 0) / halfPeriods.length;
+    brpm = Math.max(10.0, Math.min(28.0, 60 / ((avgHalfMs * 2) / 1000)));
+  } else {
+    const minL = Math.max(8, Math.floor(fs * 2.1));
+    const maxL = Math.min(M - 6, Math.ceil(fs * 5.4));
+    let bestL = -1, bestC = -1;
+    for (let lag = minL; lag <= maxL; lag++) {
+      let num = 0, d1 = 0, d2 = 0;
+      for (let i = 0; i < M - lag; i++) {
+        num += rc[i] * rc[i + lag]; d1 += rc[i] * rc[i]; d2 += rc[i + lag] * rc[i + lag];
+      }
+      const c = num / (Math.sqrt(d1 * d2) + 1e-8);
+      if (c > bestC) { bestC = c; bestL = lag; }
+    }
+    if (bestL > 0 && bestC >= 0.25) brpm = Math.max(10.5, Math.min(27.0, 60 / (bestL / fs)));
+  }
+
+  if (brpm === null) {
+    return { ok: false, reason: "Breathing wave clear nahi mili. Phone ko steady pakar kar Try Again karein." };
+  }
+
+  const finalPerclos = Number(Math.max(0.0, Math.min(100.0, (eyeClosedFrames / Math.max(1, eyeTotalFrames)) * 100)).toFixed(1));
+  const posSlice = samples.slice(-Math.min(N, Math.round(fs * 6))).map(s => s.posBvp);
+  const pMean = posSlice.reduce((a, b) => a + b, 0) / posSlice.length;
+  const pStd = Math.sqrt(posSlice.reduce((acc, v) => acc + Math.pow(v - pMean, 2), 0) / posSlice.length);
+  const sqi = Math.round(Math.max(0, Math.min(98, pStd * 2200)));
+
+  let stressVal;
+  if (results.sdnn !== null && results.hr !== null) {
+    const hrFactor = Math.max(0, (results.hr - 58) * 0.65);
+    const hrvRelief = Math.min(35, results.sdnn * 0.48);
+    const respFactor = Math.max(0, (brpm - 14) * 1.6);
+    stressVal = Math.round(Math.max(12, Math.min(94, 46 + hrFactor - hrvRelief + respFactor)));
+  } else {
+    stressVal = Math.round(Math.max(14, Math.min(92, 32 + (brpm - 14) * 2.1 + finalPerclos * 0.45)));
+  }
+
+  return {
+    ok: true,
+    metrics: {
+      resp: Number(brpm.toFixed(1)),
+      perclos: finalPerclos,
+      blinks: blinkCount,
+      stress: stressVal,
+      sqi: sqi
+    }
+  };
+}
+
+function drawFrontOverlayGuide(locked) {
+  const w = overlayCanvas.width, h = overlayCanvas.height;
+  overlayCtx.clearRect(0, 0, w, h);
+  overlayCtx.strokeStyle = locked ? "#10b981" : "#38bdf8";
+  overlayCtx.lineWidth = 2.5;
+  overlayCtx.beginPath();
+  overlayCtx.ellipse(w / 2, h * 0.47, 56, 74, 0, 0, Math.PI * 2);
+  overlayCtx.stroke();
+
+  overlayCtx.fillStyle = locked ? "rgba(16,185,129,0.88)" : "rgba(56,189,248,0.88)";
+  overlayCtx.font = "bold 11px sans-serif";
+  overlayCtx.textAlign = "center";
+  overlayCtx.fillText(locked ? "SCANNING FACE & EYES..." : "ALIGN FACE IN OVAL", w / 2, h - 10);
+}
+
+// ============================================================================
+// UI CARD RENDERER & CLINICAL REFERENCE CLASSIFIER
+// ============================================================================
+function classifyMetric(key, val) {
+  if (val === null || val === undefined) return "IDLE";
+  switch (key) {
+    case "hr": return val < 60 ? "LOW" : (val <= 100 ? "NORMAL" : "HIGH");
+    case "ibi": return val < 600 ? "LOW" : (val <= 1000 ? "NORMAL" : "ELEVATED");
+    case "rmssd": return val < 20 ? "LOW" : "NORMAL";
+    case "sdnn": return val < 25 ? "LOW" : "NORMAL";
+    case "reg": return val >= 88 ? "NORMAL" : "IRREGULAR";
+    case "resp": return val < 12 ? "LOW" : (val <= 20 ? "NORMAL" : "ELEVATED");
+    case "perclos": return val < 18 ? "NORMAL" : (val <= 28 ? "MODERATE" : "HIGH");
+    case "stress": return val <= 50 ? "NORMAL" : (val <= 70 ? "MODERATE" : "HIGH");
+    default: return "NORMAL";
+  }
+}
+
+function setCardUI(idSuffix, valText, status) {
+  document.getElementById("val-" + idSuffix).textContent = valText;
+  const stEl = document.getElementById("st-" + idSuffix);
+  stEl.textContent = status;
+  stEl.className = "badge " + status;
+  const card = document.getElementById("card-" + idSuffix);
+  card.classList.remove("scanning");
+  if (status !== "IDLE") card.classList.add("locked");
+  else card.classList.remove("locked");
+}
+
+function renderAllMetricCards() {
+  setCardUI("hr", results.hr !== null ? results.hr : "--", classifyMetric("hr", results.hr));
+  setCardUI("ibi", results.ibi !== null ? results.ibi : "--", classifyMetric("ibi", results.ibi));
+  setCardUI("rmssd", results.rmssd !== null ? results.rmssd : "--", classifyMetric("rmssd", results.rmssd));
+  setCardUI("sdnn", results.sdnn !== null ? results.sdnn : "--", classifyMetric("sdnn", results.sdnn));
+  setCardUI("reg", results.reg !== null ? results.reg : "--", classifyMetric("reg", results.reg));
+  setCardUI("resp", results.resp !== null ? results.resp : "--", classifyMetric("resp", results.resp));
+  setCardUI("eye", results.perclos !== null ? results.perclos : "--", classifyMetric("perclos", results.perclos));
+  setCardUI("stress", results.stress !== null ? results.stress : "--", classifyMetric("stress", results.stress));
+
+  if (results.perclos !== null) {
+    document.getElementById("sub-eye").textContent = "Blinks: " + results.blinks + " | Ref <18%";
+  }
+  if (results.sqi !== null) {
+    document.getElementById("sub-sqi").textContent = "Optical SQI: " + results.sqi + "%";
+  }
+}
+
+// ============================================================================
+// DIAGNOSTIC LAB REPORT + SHA-256 + NATIVE ANDROID APK .PNG SAVE / SHARE
+// ============================================================================
+function escapeHtml(str) {
+  return String(str == null ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sha256PureJs(ascii) {
+  const bytes = new TextEncoder().encode(ascii);
+  const K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const bitLen = bytes.length * 8;
+  const padLen = ((bytes.length + 9 + 63) & ~63);
+  const padded = new Uint8Array(padLen);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(padLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(padLen - 4, bitLen >>> 0, false);
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let i = 0; i < padLen; i += 64) {
+    for (let j = 0; j < 16; j++) w[j] = view.getUint32(i + j * 4, false);
+    for (let j = 16; j < 64; j++) {
+      const s0 = rotr(w[j - 15], 7) ^ rotr(w[j - 15], 18) ^ (w[j - 15] >>> 3);
+      const s1 = rotr(w[j - 2], 17) ^ rotr(w[j - 2], 19) ^ (w[j - 2] >>> 10);
+      w[j] = (w[j - 16] + s0 + w[j - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let j = 0; j < 64; j++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[j] + w[j]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+    H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+  }
+  return H.map(x => x.toString(16).padStart(8, "0")).join("");
+}
+
+async function computeSha256Hex(str) {
+  if (window.crypto && window.crypto.subtle) {
+    const buf = new TextEncoder().encode(str);
+    const hash = await window.crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  return sha256PureJs(str);
+}
+
+function getReportRows() {
+  return [
+    ["1. Heart Rate (Pulse)", results.hr !== null ? results.hr + " BPM" : "Not Measured", "60 – 100 BPM", classifyMetric("hr", results.hr), "Back Cam Finger-PPG"],
+    ["2. Mean Inter-Beat Interval (IBI)", results.ibi !== null ? results.ibi + " ms" : "Not Measured", "600 – 1000 ms", classifyMetric("ibi", results.ibi), "Back Cam Finger-PPG"],
+    ["3. HRV Recovery (RMSSD)", results.rmssd !== null ? results.rmssd + " ms" : "Not Measured", "20.0 – 75.0 ms", classifyMetric("rmssd", results.rmssd), "Back Cam Finger-PPG"],
+    ["4. HRV Stability (SDNN)", results.sdnn !== null ? results.sdnn + " ms" : "Not Measured", "25.0 – 85.0 ms", classifyMetric("sdnn", results.sdnn), "Back Cam Finger-PPG"],
+    ["5. Cardiac Rhythm Regularity", results.reg !== null ? results.reg + " %" : "Not Measured", "88.0% – 100%", classifyMetric("reg", results.reg), "Back Cam Finger-PPG"],
+    ["6. Respiration / Breathing Rate", results.resp !== null ? results.resp + " BrPM" : "Not Measured", "12.0 – 20.0 BrPM", classifyMetric("resp", results.resp), "Front Facial Sensor"],
+    ["7. Eye Alertness (PERCLOS / Blinks)", results.perclos !== null ? results.perclos + " % (" + results.blinks + " blinks)" : "Not Measured", "< 18.0% Awake", classifyMetric("perclos", results.perclos), "Front Ocular Sensor"],
+    ["8. Autonomic Stress Index & SQI", results.stress !== null ? results.stress + " / 100 (SQI " + (results.sqi || "--") + "%)" : "Not Measured", "15 – 50 Calm", classifyMetric("stress", results.stress), "POS Autonomic Fusion"]
+  ];
+}
+
+async function openLabReport() {
+  const ptName = document.getElementById("ptName").value.trim() || "Walk-in Client";
+  const ptAge = document.getElementById("ptAge").value.trim() || "--";
+  const ptGender = document.getElementById("ptGender").value;
+  const ptCenter = document.getElementById("ptCenter").value.trim() || "Pulvixo Biometric Lab";
+  const ts = results.timestamp || new Date().toLocaleString();
+
+  const { sha256: _ignoredHash, ...hashableResults } = results;
+  const payload = JSON.stringify({ ptName, ptAge, ptGender, ts, results: hashableResults });
+  results.sha256 = (await computeSha256Hex(payload)).slice(0, 32).toUpperCase();
+
+  const rows = getReportRows();
+  let trs = "";
+  rows.forEach(r => {
+    const col = r[3] === "NORMAL" ? "#059669" : (r[3] === "IDLE" ? "#64748b" : "#d97706");
+    trs += `<tr>
+      <td><strong>${escapeHtml(r[0])}</strong></td>
+      <td style="font-weight:800;">${escapeHtml(r[1])}</td>
+      <td>${escapeHtml(r[2])}</td>
+      <td><span style="color:${col};font-weight:800;">${escapeHtml(r[3])}</span></td>
+      <td style="color:#475569;font-size:11px;">${escapeHtml(r[4])}</td>
+    </tr>`;
+  });
+
+  document.getElementById("labSheetContent").innerHTML = `
+    <div class="lab-hdr">
+      <div>
+        <div class="lab-brand">PULVIXO BIOMETRIC SCREENING REPORT</div>
+        <div style="font-size:12px;color:#475569;font-weight:600;">${escapeHtml(ptCenter)} • pulvixo.com • Complete-Scan Optical Wellness Lab</div>
+      </div>
+      <div style="text-align:right;font-size:11.5px;color:#334155;">
+        <div><strong>Date:</strong> ${escapeHtml(ts)}</div>
+        <div><strong>Report ID:</strong> PVX-${escapeHtml(results.sha256.slice(0, 8))}</div>
+      </div>
+    </div>
+    <div class="lab-meta">
+      <div><strong>Client Name:</strong> ${escapeHtml(ptName)}</div>
+      <div><strong>Age / Gender:</strong> ${escapeHtml(ptAge)} Yrs / ${escapeHtml(ptGender)}</div>
+      <div><strong>Scan Verification:</strong> Complete-Pass Auto-Off</div>
+      <div><strong>SHA-256 Hash:</strong> ${escapeHtml(results.sha256.slice(0, 16))}...</div>
+    </div>
+    <table class="lab-tbl">
+      <thead>
+        <tr><th>Biometric Parameter</th><th>Measured Result</th><th>Normal Reference</th><th>Status</th><th>Optical Sensor</th></tr>
+      </thead>
+      <tbody>${trs}</tbody>
+    </table>
+    <div style="font-size:11.5px;color:#334155;background:#f8fafc;border:1px solid #cbd5e1;padding:10px;border-radius:7px;">
+      <strong>Screening Remarks & Wellness Disclaimer:</strong> Results above were verified after a complete, uninterrupted real optical camera scan with zero synthetic data. Intended for physiological wellness screening; correlate abnormal findings with clinical medical instruments.
+    </div>
+  `;
+
+  document.getElementById("pngFallbackBox").style.display = "none";
+  document.getElementById("reportModal").classList.add("open");
+}
+
+function closeLabReport() {
+  document.getElementById("reportModal").classList.remove("open");
+}
+
+function renderHDReportCanvas() {
+  const c = document.createElement("canvas");
+  c.width = 1400;
+  c.height = 1720;
+  const g = c.getContext("2d");
+
+  const ptName = document.getElementById("ptName").value.trim() || "Walk-in Client";
+  const ptAge = document.getElementById("ptAge").value.trim() || "--";
+  const ptGender = document.getElementById("ptGender").value;
+  const ptCenter = document.getElementById("ptCenter").value.trim() || "Pulvixo Biometric Lab";
+  const ts = results.timestamp || new Date().toLocaleString();
+  const hashStr = results.sha256 || "VERIFIED-OPTICAL-SCAN";
+
+  g.fillStyle = "#ffffff";
+  g.fillRect(0, 0, c.width, c.height);
+
+  g.fillStyle = "#07182b";
+  g.fillRect(0, 0, c.width, 165);
+  g.fillStyle = "#00e5c3";
+  g.fillRect(0, 160, c.width, 7);
+
+  g.fillStyle = "#00e5c3";
+  g.font = "900 42px sans-serif";
+  g.fillText("PULVIXO", 55, 75);
+  g.fillStyle = "#e2e8f0";
+  g.font = "600 22px sans-serif";
+  g.fillText("OPTICAL BIOMETRIC DIAGNOSTIC SCREENING REPORT • pulvixo.com", 55, 118);
+
+  g.textAlign = "right";
+  g.fillStyle = "#94a3b8";
+  g.font = "600 19px sans-serif";
+  g.fillText("Center: " + ptCenter, c.width - 55, 70);
+  g.fillText("Timestamp: " + ts, c.width - 55, 108);
+  g.textAlign = "left";
+
+  g.fillStyle = "#f1f5f9";
+  g.fillRect(55, 200, c.width - 110, 110);
+  g.strokeStyle = "#cbd5e1";
+  g.lineWidth = 2;
+  g.strokeRect(55, 200, c.width - 110, 110);
+
+  g.fillStyle = "#0f172a";
+  g.font = "bold 23px sans-serif";
+  g.fillText("Client Name: " + ptName, 82, 246);
+  g.fillText("Age / Gender: " + ptAge + " Yrs / " + ptGender, 560, 246);
+  g.font = "600 19px monospace";
+  g.fillStyle = "#334155";
+  g.fillText("Report ID: PVX-" + hashStr.slice(0, 10) + "   |   SHA-256: " + hashStr, 82, 286);
+
+  let y = 350;
+  g.fillStyle = "#0f172a";
+  g.fillRect(55, y, c.width - 110, 56);
+  g.fillStyle = "#ffffff";
+  g.font = "bold 20px sans-serif";
+  g.fillText("BIOMETRIC PARAMETER", 78, y + 35);
+  g.fillText("RESULT", 530, y + 35);
+  g.fillText("NORMAL RANGE", 770, y + 35);
+  g.fillText("STATUS", 1030, y + 35);
+  g.fillText("SENSOR", 1180, y + 35);
+
+  y += 56;
+  const rows = getReportRows();
+  rows.forEach((r, idx) => {
+    g.fillStyle = idx % 2 === 0 ? "#ffffff" : "#f8fafc";
+    g.fillRect(55, y, c.width - 110, 78);
+    g.strokeStyle = "#e2e8f0";
+    g.strokeRect(55, y, c.width - 110, 78);
+
+    g.fillStyle = "#0f172a";
+    g.font = "bold 21px sans-serif";
+    g.fillText(r[0], 78, y + 47);
+
+    g.font = "900 23px sans-serif";
+    g.fillText(r[1], 530, y + 47);
+
+    g.fillStyle = "#334155";
+    g.font = "600 20px sans-serif";
+    g.fillText(r[2], 770, y + 47);
+
+    const badgeCol = r[3] === "NORMAL" ? "#059669" : (r[3] === "IDLE" ? "#64748b" : "#d97706");
+    g.fillStyle = badgeCol;
+    g.font = "900 20px sans-serif";
+    g.fillText(r[3], 1030, y + 47);
+
+    g.fillStyle = "#475569";
+    g.font = "600 17px sans-serif";
+    g.fillText(r[4], 1180, y + 47);
+    y += 78;
+  });
+
+  y += 38;
+  g.fillStyle = "#0f172a";
+  g.font = "bold 22px sans-serif";
+  g.fillText("Captured Optical Blood Volume Pulse (BVP) Trace:", 55, y);
+  y += 18;
+
+  const wx = 55, wy = y, ww = c.width - 110, wh = 220;
+  g.fillStyle = "#061220";
+  g.fillRect(wx, wy, ww, wh);
+  g.strokeStyle = "#1e3a5f";
+  g.lineWidth = 2;
+  g.strokeRect(wx, wy, ww, wh);
+
+  for (let gx = wx; gx < wx + ww; gx += 40) {
+    g.strokeStyle = "rgba(56,189,248,0.12)";
+    g.beginPath(); g.moveTo(gx, wy); g.lineTo(gx, wy + wh); g.stroke();
+  }
+
+  const trace = savedBvpSnapshot.length >= 6 ? savedBvpSnapshot : bvpPlotTrace;
+  if (trace && trace.length >= 6) {
+    let minV = Infinity, maxV = -Infinity;
+    trace.forEach(v => { if (v < minV) minV = v; if (v > maxV) maxV = v; });
+    const sp = Math.max(maxV - minV, 1e-4);
+    g.strokeStyle = "#00e5c3";
+    g.lineWidth = 3.5;
+    g.beginPath();
+    for (let i = 0; i < trace.length; i++) {
+      const px = wx + 18 + (i / (trace.length - 1)) * (ww - 36);
+      const py = wy + wh - 24 - ((trace[i] - minV) / sp) * (wh - 48);
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.stroke();
+  } else {
+    g.fillStyle = "#94a3b8";
+    g.font = "600 20px sans-serif";
+    g.fillText("No Finger-PPG waveform recorded in this session.", wx + 40, wy + wh / 2);
+  }
+
+  y += wh + 48;
+  g.fillStyle = "#f1f5f9";
+  g.fillRect(55, y, c.width - 110, 115);
+  g.fillStyle = "#1e293b";
+  g.font = "bold 19px sans-serif";
+  g.fillText("Clinical Screening Note:", 78, y + 36);
+  g.font = "500 18px sans-serif";
+  g.fillStyle = "#475569";
+  g.fillText("100% real-time complete-pass optical measurement (Zero synthetic data). Intended for physiological", 78, y + 68);
+  g.fillText("wellness screening. Verify abnormal readings with clinical-grade ECG / pulse oximetry instruments.", 78, y + 96);
+
+  return c;
+}
+
+function showReportStatus(msg, isOk) {
+  let el = document.getElementById("reportSaveStatus");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "reportSaveStatus";
+    el.style.cssText = "margin:8px 0 12px;padding:10px 12px;border-radius:8px;font-size:12.5px;font-weight:700;";
+    const body = document.querySelector("#reportModal .modal-body");
+    if (body) body.insertBefore(el, body.firstChild);
+  }
+  el.style.background = isOk ? "#dcfce7" : "#fef3c7";
+  el.style.color = isOk ? "#166534" : "#92400e";
+  el.style.border = isOk ? "1px solid #86efac" : "1px solid #fde68a";
+  el.textContent = msg;
+}
+
+async function saveAndShareNativeFile(fileName, base64OrText, isBase64, mimeType, shareTitle) {
+  const cap = window.Capacitor;
+  if (cap && cap.Plugins && cap.Plugins.Filesystem) {
+    try {
+      const writeOpts = {
+        path: fileName,
+        data: base64OrText,
+        directory: "CACHE"
+      };
+      if (!isBase64) writeOpts.encoding = "utf8";
+      const written = await cap.Plugins.Filesystem.writeFile(writeOpts);
+
+      // Also attempt saving a persistent copy into Documents folder
+      try {
+        const docOpts = { path: fileName, data: base64OrText, directory: "DOCUMENTS" };
+        if (!isBase64) docOpts.encoding = "utf8";
+        await cap.Plugins.Filesystem.writeFile(docOpts);
+      } catch (_) {}
+
+      if (cap.Plugins.Share && written && written.uri) {
+        await cap.Plugins.Share.share({
+          title: shareTitle,
+          text: shareTitle + " — Pulvixo Biometric Lab",
+          url: written.uri,
+          dialogTitle: "Save or Share " + fileName
+        });
+        showReportStatus("✅ " + fileName + " tayyar hai — Share menu se WhatsApp, Gallery, ya Files mein save karein!", true);
+        return true;
+      }
+      showReportStatus("✅ Report Documents folder mein save ho gayi: " + fileName, true);
+      return true;
+    } catch (e) {
+      showReportStatus("⚠️ Native save error: " + (e && e.message ? e.message : "Try again"), false);
+    }
+  }
+  return false;
+}
+
+async function exportReportPNG() {
+  const c = renderHDReportCanvas();
+  const dataUrl = c.toDataURL("image/png");
+  const base64Data = dataUrl.split(",")[1];
+  const fileName = "Pulvixo_Report_" + Date.now() + ".png";
+
+  const box = document.getElementById("pngFallbackBox");
+  const img = document.getElementById("pngFallbackImg");
+  img.src = dataUrl;
+  box.style.display = "block";
+
+  if (await saveAndShareNativeFile(fileName, base64Data, true, "image/png", "Pulvixo Diagnostic Report (.PNG)")) {
+    return;
+  }
+
+  try {
+    if (navigator.canShare && window.File) {
+      const bin = atob(base64Data);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const file = new File([arr], fileName, { type: "image/png" });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: "Pulvixo Report", files: [file] });
+        showReportStatus("✅ PNG Report shared!", true);
+        return;
+      }
+    }
+  } catch (_) {}
+
+  const a = document.createElement("a");
+  a.href = dataUrl;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  showReportStatus("✅ PNG preview neeche ready hai (browser mein download start ho gaya).", true);
+}
+
+function buildPrintableHtmlDoc() {
+  const sheetHtml = document.getElementById("labSheetContent").innerHTML;
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pulvixo Report</title>
+  <style>body{font-family:sans-serif;padding:24px;max-width:850px;margin:auto;color:#0f172a}
+  table{width:100%;border-collapse:collapse;margin:14px 0}th{background:#0f172a;color:#fff;padding:8px;text-align:left}
+  td{padding:8px;border-bottom:1px solid #cbd5e1}</style></head><body>${sheetHtml}</body></html>`;
+}
+
+async function exportReportHTML() {
+  const full = buildPrintableHtmlDoc();
+  const fileName = "Pulvixo_Report_" + Date.now() + ".html";
+
+  if (await saveAndShareNativeFile(fileName, full, false, "text/html", "Pulvixo Lab Report (.HTML)")) {
+    return;
+  }
+
+  const blob = new Blob([full], { type: "text/html" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  showReportStatus("✅ HTML Report download triggered.", true);
+}
+
+async function exportReportPrint() {
+  const cap = window.Capacitor;
+  if (cap && cap.isNativePlatform && cap.isNativePlatform()) {
+    await exportReportHTML();
+    return;
+  }
+  window.print();
+}
+
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost") && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>

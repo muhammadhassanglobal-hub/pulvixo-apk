@@ -1,0 +1,10 @@
+{
+  "name": "pulvixo-android",
+  "version": "4.0.0",
+  "description": "Offline Android APK project for Pulvixo v4.0 (Smart Auto-Camera PPG/rPPG + Lab Reports)",
+  "scripts": {
+    "init-android": "npm install @capacitor/core@^6.2.0 @capacitor/cli@^6.2.0 @capacitor/android@^6.2.0 @capacitor/filesystem@^6.0.0 @capacitor/share@^6.0.0 && npx cap add android",
+    "sync-android": "npx cap sync android",
+    "open-studio": "npx cap open android"
+  }
+}
