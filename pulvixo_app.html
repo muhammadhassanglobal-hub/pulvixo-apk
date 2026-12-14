@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>Pulvixo — Clinical-DSP Optical Biometric Suite</title>
+<title>Pulvixo — Strict Real-Sensor Biometric Suite</title>
 <style>
   :root {
     --bg: #050d17;
@@ -232,7 +232,7 @@
     <div class="logo-badge">P</div>
     <div>
       <div class="brand-title">PULVIXO</div>
-      <div class="brand-sub">pulvixo.com • 250Hz Spline-PPG & Butterworth DSP</div>
+      <div class="brand-sub">pulvixo.com • Strict Real-Sensor & 250Hz DSP</div>
     </div>
   </div>
   <div id="globalStatus" class="status-pill">IDLE — CAMERA OFF</div>
@@ -297,7 +297,7 @@
       </div>
 
       <div id="coachBanner" class="coach-banner">
-        Camera band hai. 30-second clinical scan shuru karne ke liye upar button dabayein. Scan complete hone aur SQI ≥ 75% pass hone ke baad hi results show honge.
+        Camera band hai. Jab tak lens par asli ungli ya samne asli chehra na ho, scan start nahi hoga aur koi fake number nahi aayega.
       </div>
 
       <div class="progress-wrap">
@@ -318,7 +318,7 @@
     <div class="wave-card">
       <div class="wave-head">
         <span class="wave-title">Zero-Phase Butterworth BVP Waveform (0.7–3.0 Hz AC)</span>
-        <span class="wave-sub" id="bvpStateLabel">STATIC — Waiting for Scan</span>
+        <span class="wave-sub" id="bvpStateLabel">STATIC — Waiting for Real Finger</span>
       </div>
       <canvas id="bvpCanvas" class="wave" width="700" height="130"></canvas>
 
@@ -326,7 +326,7 @@
 
       <div class="wave-head">
         <span class="wave-title">Respiration Bandpass Trace (0.15–0.40 Hz) & Ocular Sync</span>
-        <span class="wave-sub" id="respStateLabel">STATIC — Waiting for Scan</span>
+        <span class="wave-sub" id="respStateLabel">STATIC — Waiting for Real Face</span>
       </div>
       <canvas id="respCanvas" class="wave" width="700" height="130"></canvas>
     </div>
@@ -334,7 +334,7 @@
 
   <div class="section-label">
     <span>GROUP A — CONTACT FINGER-PPG (30s BACK CAMERA + 250Hz CUBIC SPLINE HRV)</span>
-    <span class="section-hint">SQI ≥ 75% + Refractory Sanity Gate Verified</span>
+    <span class="section-hint">Rejects empty room / wall / noise automatically</span>
   </div>
 
   <div class="cards-grid">
@@ -370,8 +370,8 @@
   </div>
 
   <div class="section-label">
-    <span>GROUP B — FACIAL OPTICAL SENSOR (30s FRONT CAMERA + ADAPTIVE EAR)</span>
-    <span class="section-hint">2s Open-Eye Calibration + Zero-Phase Resp Filter</span>
+    <span>GROUP B — FACIAL OPTICAL SENSOR (30s FRONT CAMERA + STRUCTURAL FACE GATE)</span>
+    <span class="section-hint">Rejects empty wall / static photo automatically</span>
   </div>
 
   <div class="cards-grid">
@@ -462,13 +462,17 @@ let lastFpsTime = performance.now();
 let fpsCounter = 0;
 let measuredFps = 30;
 
-let fingerSamples = []; // { t, raw }
-let faceSamples = [];   // { t, r, g, b, respRaw, eyeRatio }
+let fingerSamples = [];
+let faceSamples = [];
 let bvpPlotTrace = [];
 let respPlotTrace = [];
 let savedBvpSnapshot = [];
 
-// Eye tracking state (strictly synchronized: closed frames & blinks share exact same state)
+// Anti-static-wall motion check for Front Camera
+let prevLumaFrame = null;
+let staticWallFrames = 0;
+
+// Eye tracking state
 let eyeCalibSamples = [];
 let eyeOpenBaseline = 0;
 let eyeClosedFrames = 0;
@@ -494,18 +498,15 @@ const results = {
 };
 
 // ============================================================================
-// MATHEMATICAL DSP KERNEL: LINEAR DETREND, ZERO-PHASE BUTTERWORTH FILTFILT,
-// AND 250 Hz CUBIC SPLINE INTERPOLATION
+// DSP KERNEL: LINEAR DETREND, ZERO-PHASE BUTTERWORTH FILTFILT, 250Hz SPLINE,
+// AND SPECTRAL PEAK SNR VERIFICATION (REJECTS RANDOM NOISE!)
 // ============================================================================
 function linearDetrend(arr) {
   const n = arr.length;
   if (n < 3) return arr.slice();
   let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
   for (let i = 0; i < n; i++) {
-    sumX += i;
-    sumY += arr[i];
-    sumXY += i * arr[i];
-    sumXX += i * i;
+    sumX += i; sumY += arr[i]; sumXY += i * arr[i]; sumXX += i * i;
   }
   const denom = n * sumXX - sumX * sumX;
   const slope = Math.abs(denom) > 1e-12 ? (n * sumXY - sumX * sumY) / denom : 0;
@@ -515,7 +516,6 @@ function linearDetrend(arr) {
   return out;
 }
 
-// 2nd-order Biquad IIR section + forward-backward zero-phase filtering (filtfilt)
 function applyBiquad(arr, b0, b1, b2, a1, a2) {
   const n = arr.length;
   const out = new Float64Array(n);
@@ -525,8 +525,7 @@ function applyBiquad(arr, b0, b1, b2, a1, a2) {
     const x0 = arr[i];
     const y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
     out[i] = y0;
-    x2 = x1; x1 = x0;
-    y2 = y1; y1 = y0;
+    x2 = x1; x1 = x0; y2 = y1; y1 = y0;
   }
   return out;
 }
@@ -534,88 +533,89 @@ function applyBiquad(arr, b0, b1, b2, a1, a2) {
 function butterworthBandpassZeroPhase(signal, fs, fLow, fHigh) {
   const n = signal.length;
   if (n < 16 || fs <= 2 * fHigh) return linearDetrend(signal);
-
   const det = linearDetrend(signal);
 
-  // 2nd-order Butterworth High-Pass at fLow
   const w0H = 2 * Math.PI * fLow / fs;
   const cosH = Math.cos(w0H), alphaH = Math.sin(w0H) / Math.SQRT2;
   const a0H = 1 + alphaH;
-  const hb0 = ((1 + cosH) / 2) / a0H;
-  const hb1 = (-(1 + cosH)) / a0H;
-  const hb2 = ((1 + cosH) / 2) / a0H;
-  const ha1 = (-2 * cosH) / a0H;
-  const ha2 = (1 - alphaH) / a0H;
+  const hb0 = ((1 + cosH) / 2) / a0H, hb1 = (-(1 + cosH)) / a0H, hb2 = ((1 + cosH) / 2) / a0H;
+  const ha1 = (-2 * cosH) / a0H, ha2 = (1 - alphaH) / a0H;
 
-  // 2nd-order Butterworth Low-Pass at fHigh
   const w0L = 2 * Math.PI * fHigh / fs;
   const cosL = Math.cos(w0L), alphaL = Math.sin(w0L) / Math.SQRT2;
   const a0L = 1 + alphaL;
-  const lb0 = ((1 - cosL) / 2) / a0L;
-  const lb1 = (1 - cosL) / a0L;
-  const lb2 = ((1 - cosL) / 2) / a0L;
-  const la1 = (-2 * cosL) / a0L;
-  const la2 = (1 - alphaL) / a0L;
+  const lb0 = ((1 - cosL) / 2) / a0L, lb1 = (1 - cosL) / a0L, lb2 = ((1 - cosL) / 2) / a0L;
+  const la1 = (-2 * cosL) / a0L, la2 = (1 - alphaL) / a0L;
 
-  // Forward-backward zero-phase cascade (removes phase distortion + DC drift completely)
   let s = applyBiquad(det, hb0, hb1, hb2, ha1, ha2);
-  s = s.reverse();
-  s = applyBiquad(s, hb0, hb1, hb2, ha1, ha2);
-  s = s.reverse();
-
+  s = s.reverse(); s = applyBiquad(s, hb0, hb1, hb2, ha1, ha2); s = s.reverse();
   s = applyBiquad(s, lb0, lb1, lb2, la1, la2);
-  s = s.reverse();
-  s = applyBiquad(s, lb0, lb1, lb2, la1, la2);
-  s = s.reverse();
-
+  s = s.reverse(); s = applyBiquad(s, lb0, lb1, lb2, la1, la2); s = s.reverse();
   return linearDetrend(s);
 }
 
-// Natural Cubic / Catmull-Rom Spline Interpolation to uniform 250 Hz (4.0 ms step)
 function upsampleTo250HzCubicSpline(timesMs, values) {
   const n = timesMs.length;
   if (n < 6) return { times: timesMs, vals: values };
-
-  const tStart = timesMs[0];
-  const tEnd = timesMs[n - 1];
-  const dt = 4.0; // 1000 ms / 250 Hz = 4.0 ms
+  const tStart = timesMs[0], tEnd = timesMs[n - 1], dt = 4.0;
   const outCount = Math.floor((tEnd - tStart) / dt) + 1;
-  const outTimes = new Float64Array(outCount);
-  const outVals = new Float64Array(outCount);
+  const outTimes = new Float64Array(outCount), outVals = new Float64Array(outCount);
 
   let seg = 0;
   for (let k = 0; k < outCount; k++) {
     const t = tStart + k * dt;
     outTimes[k] = t;
     while (seg < n - 2 && timesMs[seg + 1] < t) seg++;
-
-    const i0 = Math.max(0, seg - 1);
-    const i1 = seg;
-    const i2 = Math.min(n - 1, seg + 1);
-    const i3 = Math.min(n - 1, seg + 2);
-
+    const i0 = Math.max(0, seg - 1), i1 = seg, i2 = Math.min(n - 1, seg + 1), i3 = Math.min(n - 1, seg + 2);
     const span = Math.max(1e-3, timesMs[i2] - timesMs[i1]);
     const u = Math.max(0, Math.min(1, (t - timesMs[i1]) / span));
     const u2 = u * u, u3 = u2 * u;
-
     const p0 = values[i0], p1 = values[i1], p2 = values[i2], p3 = values[i3];
-    // Catmull-Rom cubic spline
-    outVals[k] = 0.5 * (
-      (2 * p1) +
-      (-p0 + p2) * u +
-      (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 +
-      (-p0 + 3 * p1 - 3 * p2 + p3) * u3
-    );
+    outVals[k] = 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
   }
   return { times: outTimes, vals: outVals };
+}
+
+// Compute Spectral Peak SNR inside passband [fMin, fMax]:
+// Real physiological pulse concentrates energy into 1 sharp harmonic peak; random noise is flat!
+function computeSpectralPeakSNR(sig, fs, fMin, fMax) {
+  const N = sig.length;
+  const freqs = [];
+  const powers = [];
+  const stepHz = 0.025;
+  for (let f = fMin; f <= fMax; f += stepHz) {
+    let re = 0, im = 0;
+    const w = 2 * Math.PI * f / fs;
+    for (let i = 0; i < N; i++) {
+      // Hann window suppresses spectral leakage
+      const win = 0.5 * (1 - Math.cos(2 * Math.PI * i / (N - 1)));
+      const v = sig[i] * win;
+      re += v * Math.cos(w * i);
+      im -= v * Math.sin(w * i);
+    }
+    freqs.push(f);
+    powers.push(re * re + im * im);
+  }
+  let maxP = 0, bestIdx = 0, totalP = 0;
+  for (let i = 0; i < powers.length; i++) {
+    totalP += powers[i];
+    if (powers[i] > maxP) { maxP = powers[i]; bestIdx = i; }
+  }
+  // Peak bin + immediate neighbors (+/- 0.05 Hz) vs rest of band
+  let peakBandP = 0, noiseBandP = 0, noiseBins = 0;
+  for (let i = 0; i < powers.length; i++) {
+    if (Math.abs(i - bestIdx) <= 2) peakBandP += powers[i];
+    else { noiseBandP += powers[i]; noiseBins++; }
+  }
+  const avgNoise = noiseBandP / Math.max(1, noiseBins);
+  const snrRatio = (peakBandP / 5.0) / (avgNoise + 1e-12);
+  return { peakHz: freqs[bestIdx], snrRatio };
 }
 
 // ============================================================================
 // UI & CAMERA MANAGEMENT
 // ============================================================================
-function clearPendingTimers() {
-  if (autoStepTimer) { clearTimeout(autoStepTimer); autoStepTimer = null; }
-}
+function clearPendingTimers() { if (autoStepTimer) { clearTimeout(autoStepTimer); autoStepTimer = null; } }
 
 function drawStaticIdleCanvases() {
   drawWaveCanvas(bvpCtx, bvpCanvas, bvpPlotTrace, "#00e5c3", "IDLE — Zero-Phase Filtered BVP (0.7–3.0 Hz)");
@@ -759,7 +759,6 @@ async function refreshCameraLists() {
   if (frontCameras.length === 0 && vids.length > 0) frontCameras = [vids[0]];
 }
 
-// Lock Auto-Exposure (AE), Auto-White-Balance (AWB), and Auto-Focus (AF) to prevent DC baseline drift!
 async function lockCameraControls(track) {
   if (!track || !track.getCapabilities) return;
   const caps = track.getCapabilities();
@@ -858,6 +857,8 @@ function stopStreamOnly() {
   activeTrack = null;
   torchActive = false;
   cameraControlsLocked = false;
+  prevLumaFrame = null;
+  staticWallFrames = 0;
   updateTorchButtonUI();
   videoEl.srcObject = null;
   document.getElementById("activeCamLabel").textContent = "Camera: AUTO OFF";
@@ -905,6 +906,8 @@ async function startSensorMode(mode, isAuto) {
   contactStartTimeMs = 0;
   lostContactSinceMs = 0;
   scanStartTimeMs = performance.now();
+  prevLumaFrame = null;
+  staticWallFrames = 0;
   document.getElementById("scanProgress").style.width = "0%";
 
   setGroupScanningState(mode, true);
@@ -997,12 +1000,11 @@ async function openCameraDevice(mode, lensIndex, autoFindTorch) {
     if (mode === "back") {
       setTimeout(() => { if (currentMode === "back" && activeTrack) tryEnableTorchOnTrack(activeTrack, true); }, 200);
       setTimeout(() => { if (currentMode === "back" && activeTrack && !torchActive) tryEnableTorchOnTrack(activeTrack, true); }, 700);
-      // Lock AE/AWB/AF after 1.3s exposure settle to prevent DC drift!
       setTimeout(() => { if (currentMode === "back" && activeTrack) lockCameraControls(activeTrack); }, 1300);
-      setCoach("👆 Ungli Back Camera Lens aur Flash ke UPAR halki si rakh kar dhak dein (30s clinical HRV scan).", "wait");
+      setCoach("👆 Ungli seedha Back Camera Lens aur Flash ke UPAR rakh kar sheesha poora dhak dein (khaali kamra reject hoga).", "wait");
     } else {
       setTimeout(() => { if (currentMode === "front" && activeTrack) lockCameraControls(activeTrack); }, 1300);
-      setCoach("🙂 Chehra Front Camera oval ke andar rakhein aur seedha dekhein (pehle 2s eye calibration, kul 30s scan).", "wait");
+      setCoach("🙂 Apna chehra Front Camera oval ke andar roshni mein rakhein (khaali deewar/chhat reject hogi).", "wait");
     }
 
     lastFpsTime = performance.now();
@@ -1021,14 +1023,14 @@ function handleScanFailure(mode, reasonMsg) {
   resetFailedGroupCards(mode);
   document.getElementById("scanProgress").style.width = "0%";
   document.getElementById("gateReadout").textContent = "Gate: REJECTED";
-  document.getElementById("bvpStateLabel").textContent = "STOPPED — Signal Rejected";
-  document.getElementById("respStateLabel").textContent = "STOPPED — Signal Rejected";
+  document.getElementById("bvpStateLabel").textContent = "STOPPED — No Valid Signal";
+  document.getElementById("respStateLabel").textContent = "STOPPED — No Valid Face";
 
-  setGlobalStatus("SCAN REJECTED — TRY AGAIN", "err");
+  setGlobalStatus("NO VALID SIGNAL — TRY AGAIN", "err");
   setCoach("⚠️ " + reasonMsg, "bad");
 
   const retryBtn = `<button class="btn-retry" onclick="retryLastScan()">🔄 Try Again (Scan Again)</button>`;
-  showOutcomeUI(false, "Signal Weak / Artifact — Try Again", reasonMsg, retryBtn, retryBtn);
+  showOutcomeUI(false, "Scan Reject — Asli Signal Nahi Mila", reasonMsg, retryBtn, retryBtn);
 }
 
 function handleScanSuccess(mode, computedMetrics) {
@@ -1046,7 +1048,6 @@ function handleScanSuccess(mode, computedMetrics) {
     results.reg = computedMetrics.reg;
     results.sqi = computedMetrics.sqi;
     results.timestamp = new Date().toLocaleString();
-    // Draw final clean zero-phase filtered BVP wave onto canvas
     bvpPlotTrace = computedMetrics.cleanWavePreview;
     savedBvpSnapshot = bvpPlotTrace.slice();
     drawWaveCanvas(bvpCtx, bvpCanvas, bvpPlotTrace, "#00e5c3", "");
@@ -1110,25 +1111,23 @@ function processVideoLoop() {
 }
 
 // ============================================================================
-// GROUP A: 30s BACK CAMERA FINGER-PPG + BUTTERWORTH + 250Hz CUBIC SPLINE
+// GROUP A: STRICT REAL FINGER PRESENCE GATE (REJECTS WALLS / ROOMS / AIR)
 // ============================================================================
 function processBackFingerScanFrame(frame, nowMs) {
   const w = frame.width, h = frame.height, data = frame.data;
-  const x0 = Math.floor(w * 0.18), x1 = Math.floor(w * 0.82);
-  const y0 = Math.floor(h * 0.18), y1 = Math.floor(h * 0.82);
-
   const gridN = 6;
-  const bw = Math.max(2, Math.floor((x1 - x0) / gridN));
-  const bh = Math.max(2, Math.floor((y1 - y0) / gridN));
+  const bw = Math.floor(w / gridN);
+  const bh = Math.floor(h / gridN);
 
   let sumR = 0, sumG = 0, sumB = 0, totalPx = 0;
   let unsatGreenSum = 0, unsatCnt = 0;
-  const blockLumas = [];
+  let redDominantBlocks = 0;
+  const blockR = [], blockLuma = [];
 
   for (let gy = 0; gy < gridN; gy++) {
     for (let gx = 0; gx < gridN; gx++) {
       let bR = 0, bG = 0, bB = 0, bC = 0;
-      const sx = x0 + gx * bw, sy = y0 + gy * bh;
+      const sx = gx * bw, sy = gy * bh;
       for (let y = sy; y < sy + bh; y += 2) {
         for (let x = sx; x < sx + bw; x += 2) {
           const idx = (y * w + x) * 4;
@@ -1137,10 +1136,17 @@ function processBackFingerScanFrame(frame, nowMs) {
           if (g > 4 && g < 248) { unsatGreenSum += g; unsatCnt++; }
         }
       }
-      if (bC > 0) {
-        sumR += bR; sumG += bG; sumB += bB; totalPx += bC;
-        blockLumas.push((bR * 0.3 + bG * 0.59 + bB * 0.11) / bC);
-      }
+      const mR = bR / bC, mG = bG / bC, mB = bB / bC;
+      sumR += bR; sumG += bG; sumB += bB; totalPx += bC;
+      blockR.push(mR);
+      blockLuma.push(0.3 * mR + 0.59 * mG + 0.11 * mB);
+
+      // Strict capillary transillumination color check per block:
+      // Real finger illuminated by flash or bright light is strongly red vs blue/green!
+      const isRedBlock =
+        (mR >= 95 && mR >= mG * 1.38 && mR >= mB * 1.85) ||
+        (mR >= 230 && mG < mR * 0.85 && mB < mR * 0.65); // Torch saturation allowance
+      if (isRedBlock) redDominantBlocks++;
     }
   }
 
@@ -1148,26 +1154,25 @@ function processBackFingerScanFrame(frame, nowMs) {
   const meanG = sumG / Math.max(1, totalPx);
   const meanB = sumB / Math.max(1, totalPx);
 
-  let edgeDiffSum = 0, edgePairs = 0;
-  for (let i = 1; i < blockLumas.length; i++) {
-    edgeDiffSum += Math.abs(blockLumas[i] - blockLumas[i - 1]);
-    edgePairs++;
-  }
-  const spatialEdge = edgeDiffSum / Math.max(1, edgePairs);
+  // Uniformity check across ALL 36 blocks (room/objects have high contrast edges; finger over lens is smooth)
+  let meanL = blockLuma.reduce((a, b) => a + b, 0) / blockLuma.length;
+  let lVar = blockLuma.reduce((acc, v) => acc + Math.pow(v - meanL, 2), 0) / blockLuma.length;
+  const spatialStd = Math.sqrt(lVar);
 
   document.getElementById("rgbReadout").textContent =
-    "RGB: " + Math.round(meanR) + "/" + Math.round(meanG) + "/" + Math.round(meanB);
+    "RGB:" + Math.round(meanR) + "/" + Math.round(meanG) + "/" + Math.round(meanB) + " Blk:" + redDominantBlocks + "/36";
 
-  const brightTorchFinger =
-    meanR >= 85 && meanR > meanB * 1.16 &&
-    (meanR >= meanG * 1.06 || (meanR >= 238 && meanG < 238 && meanB < 215)) &&
-    spatialEdge < 42;
+  // STRICT PHYSICAL FINGER GATE:
+  // At least 30 of 36 blocks (83% of whole lens) must show deep red blood transillumination AND smooth diffuse texture!
+  // Warm walls, rooms, wood, or open air have <15 red blocks or non-red blue/green ratios -> REJECTED!
+  const isRealFingerCoveringLens =
+    redDominantBlocks >= 30 &&
+    meanR >= 90 &&
+    meanB < meanR * 0.65 &&
+    spatialStd < 38;
 
-  const ambientFinger =
-    meanR >= 13 && meanR < 85 && meanR > meanG * 1.12 && meanR > meanB * 1.20 && spatialEdge < 15.5;
-
-  if (brightTorchFinger || ambientFinger) {
-    presenceHoldFrames = 6;
+  if (isRealFingerCoveringLens) {
+    presenceHoldFrames = 4;
     if (!firstContactDone) { firstContactDone = true; contactStartTimeMs = nowMs; }
     lostContactSinceMs = 0;
   } else if (presenceHoldFrames > 0) {
@@ -1178,31 +1183,30 @@ function processBackFingerScanFrame(frame, nowMs) {
   drawBackOverlayGuide(gatePassed);
 
   if (!gatePassed) {
-    document.getElementById("gateReadout").textContent = "Gate: PLACE FINGER";
+    document.getElementById("gateReadout").textContent = "Gate: NO FINGER";
     if (!firstContactDone) {
       const waitElapsed = (nowMs - scanStartTimeMs) / 1000;
-      const rem = Math.max(0, Math.ceil(10 - waitElapsed));
-      setCoach("👆 Ungli seedha Back Camera Lens ke UPAR rakh kar sheeshay ko dhak dein (" + rem + "s baqi)...", "wait");
-      if (waitElapsed >= 10.0) {
-        handleScanFailure("back", "10 second tak Back Camera lens par ungli detect nahi hui. Try Again daba kar ungli lens par rakhein.");
+      const rem = Math.max(0, Math.ceil(12 - waitElapsed));
+      setCoach("👆 Ungli lens aur Flash ke UPAR poora dhak kar rakhein (khaali kamre mein scan nahi chalega — " + rem + "s)...", "wait");
+      if (waitElapsed >= 12.0) {
+        handleScanFailure("back", "Back Camera lens par ungli detect nahi hui (sirf red-blood lens cover par hi scan chalta hai). Ungli seedhi lens+flash par rakh kar Try Again karein.");
       }
       return;
     } else {
       if (lostContactSinceMs === 0) lostContactSinceMs = nowMs;
       setCoach("⚠️ Ungli lens se hat gayi! Fauran wapas rakhein...", "wait");
-      if ((nowMs - lostContactSinceMs) / 1000 >= 2.0) {
-        handleScanFailure("back", "30s scan poora hone se pehle ungli hat gayi. Try Again daba kar dobara scan karein.");
+      if ((nowMs - lostContactSinceMs) / 1000 >= 1.8) {
+        handleScanFailure("back", "Scan mukammal hone se pehle ungli hat gayi. Try Again daba kar 30s tak ungli lens par rakhein.");
       }
       return;
     }
   }
 
-  document.getElementById("gateReadout").textContent = "Gate: RECORDING PPG";
+  document.getElementById("gateReadout").textContent = "Gate: FINGER LOCKED";
   const cleanG = unsatCnt > 10 ? (unsatGreenSum / unsatCnt) : meanG;
-  const rawOptical = meanR >= 236 ? -(cleanG + 0.25 * meanB) : ((meanR / (meanR + cleanG + meanB + 1e-3)) * 120.0 - 0.55 * cleanG);
-  fingerSamples.push({ t: nowMs, raw: rawOptical });
+  const rawOptical = meanR >= 232 ? -(cleanG + 0.25 * meanB) : ((meanR / (meanR + cleanG + meanB + 1e-3)) * 120.0 - 0.55 * cleanG);
+  fingerSamples.push({ t: nowMs, raw: rawOptical, dc: cleanG + meanR });
 
-  // Live preview plot using linear-detrended + 0.7-3.0Hz zero-phase filtered tail (NO DC drift!)
   if (fingerSamples.length >= 36 && fingerSamples.length % 2 === 0) {
     const tail = fingerSamples.slice(-180);
     const tailDt = (tail[tail.length - 1].t - tail[0].t) / 1000;
@@ -1217,7 +1221,7 @@ function processBackFingerScanFrame(frame, nowMs) {
   const pct = Math.min(100, Math.round((elapsedContactSec / BACK_SCAN_SECONDS) * 100));
   document.getElementById("scanProgress").style.width = pct + "%";
   const remSec = Math.max(0, Math.ceil(BACK_SCAN_SECONDS - elapsedContactSec));
-  setCoach("⏳ Recording 30s Clinical PPG (" + pct + "% • " + remSec + "s baqi) — Ungli halki aur still rakhein...", "good");
+  setCoach("⏳ Recording 30s Real Finger-PPG (" + pct + "% • " + remSec + "s baqi) — Ungli halki aur still rakhein...", "good");
 
   if (elapsedContactSec >= BACK_SCAN_SECONDS) {
     const check = evaluateClinicalCardiacScan(fingerSamples);
@@ -1228,10 +1232,9 @@ function processBackFingerScanFrame(frame, nowMs) {
 
 function evaluateClinicalCardiacScan(samples) {
   if (!samples || samples.length < 180) {
-    return { ok: false, reason: "Camera frames bohot kam mile. Try Again daba kar dobara scan karein." };
+    return { ok: false, reason: "Frames bohot kam mile. Try Again karein." };
   }
 
-  // Trim first 2.0s of AE/finger-pressure stabilization
   const startT = samples[0].t + 2000;
   const trimmed = samples.filter(s => s.t >= startT);
   if (trimmed.length < 150) {
@@ -1243,34 +1246,30 @@ function evaluateClinicalCardiacScan(samples) {
   const durSec = (timesMs[timesMs.length - 1] - timesMs[0]) / 1000;
   const fsRaw = (trimmed.length - 1) / durSec;
 
-  // 1) Zero-Phase Butterworth Bandpass Filter (0.7 Hz – 3.0 Hz => 42 – 180 BPM)
   const filteredRaw = butterworthBandpassZeroPhase(rawVals, fsRaw, 0.7, 3.0);
-
-  // 2) Upsample to 250 Hz (4 ms resolution) via Cubic Spline Interpolation for HRV precision!
   const up = upsampleTo250HzCubicSpline(timesMs, filteredRaw);
-  const sig = up.vals;
-  const t250 = up.times;
-  const N = sig.length;
-  const fs250 = 250.0;
+  const sig = up.vals, t250 = up.times, N = sig.length, fs250 = 250.0;
 
-  // Compute global std & skewness
   let sumSq = 0, sumCube = 0;
-  for (let i = 0; i < N; i++) {
-    sumSq += sig[i] * sig[i];
-    sumCube += sig[i] * sig[i] * sig[i];
-  }
+  for (let i = 0; i < N; i++) { sumSq += sig[i] * sig[i]; sumCube += sig[i] * sig[i] * sig[i]; }
   const std = Math.sqrt(sumSq / N);
-  if (std < 0.01) {
-    return { ok: false, reason: "Signal bohot weak hai (shayad ungli bohot zoor se dabayi gayi ya flash cover nahi hui). Ungli halki rakh kar Try Again karein." };
+  if (std < 0.015) {
+    return { ok: false, reason: "Koi pulse pulsation nahi mili (flat signal). Ungli halka rakhein aur Flash cover kar ke Try Again karein." };
   }
   const skewness = (sumCube / N) / (std * std * std + 1e-12);
 
-  // 3) Autocorrelation fundamental frequency (42 BPM – 180 BPM => lag 0.333s – 1.428s at 250 Hz)
+  // Spectral Peak SNR Gate (rejects random broadband noise / non-pulse artifacts!)
+  const spec = computeSpectralPeakSNR(sig, fs250, 0.7, 3.0);
+  if (spec.snrRatio < 3.0) {
+    return {
+      ok: false,
+      reason: "Saaf heartbeat frequency peak nahi mili (Noise SNR " + spec.snrRatio.toFixed(1) + " < 3.0). Ungli halki aur bilkul still rakh kar Try Again karein."
+    };
+  }
+
   const minLag = Math.floor(fs250 * 0.333);
   const maxLag = Math.min(Math.floor(N * 0.45), Math.ceil(fs250 * 1.428));
   let bestLag = -1, bestCorr = -1;
-
-  // Stride by 2 samples on coarse AC pass then refine ±4 samples for speed + 4ms precision
   for (let lag = minLag; lag <= maxLag; lag += 2) {
     let num = 0, d1 = 0, d2 = 0;
     const lim = N - lag;
@@ -1282,14 +1281,11 @@ function evaluateClinicalCardiacScan(samples) {
     if (corr > bestCorr) { bestCorr = corr; bestLag = lag; }
   }
 
-  if (bestLag < 0 || bestCorr < 0.28) {
-    return { ok: false, reason: "Signal weak ya noisy hai (SQI kam). Ungli halka rakhein aur haath hilaye baghair Try Again karein." };
+  if (bestLag < 0 || bestCorr < 0.32) {
+    return { ok: false, reason: "Periodic pulse rhythm nahi mili. Haath hilaye baghair Try Again karein." };
   }
 
-  const acPeriodMs = (bestLag / fs250) * 1000;
-  const acBpm = 60000 / acPeriodMs;
-
-  // 4) Refractory Peak Detection (>= 360 ms & >= 68% of fundamental period so dicrotic notch NEVER double-counts!)
+  const acBpm = 60000 / ((bestLag / fs250) * 1000);
   const minPeakDistSamples = Math.max(Math.floor(fs250 * 0.36), Math.floor(bestLag * 0.68));
   const ampThresh = std * 0.30;
   const peakIndices = [];
@@ -1299,63 +1295,53 @@ function evaluateClinicalCardiacScan(samples) {
     const v = sig[i];
     if (v > ampThresh && v >= sig[i - 1] && v >= sig[i + 1] && v >= sig[i - 2] && v >= sig[i + 2]) {
       if (i - lastPeakIdx >= minPeakDistSamples) {
-        peakIndices.push(i);
-        lastPeakIdx = i;
+        peakIndices.push(i); lastPeakIdx = i;
       } else if (v > sig[lastPeakIdx]) {
-        peakIndices[peakIndices.length - 1] = i;
-        lastPeakIdx = i;
+        peakIndices[peakIndices.length - 1] = i; lastPeakIdx = i;
       }
     }
   }
 
-  if (peakIndices.length < 10) {
-    return { ok: false, reason: "30s scan mein kafi clean beats nahi mileen. Ungli lens par sahi rakh kar Try Again karein." };
+  if (peakIndices.length < 12) {
+    return { ok: false, reason: "30s mein kafi heartbeats nahi mileen. Try Again karein." };
   }
 
-  // 5) Real Beat-to-Beat Template Correlation SQI + Spectral SNR
   const halfWin = Math.floor(bestLag * 0.45);
   const winLen = halfWin * 2 + 1;
   const template = new Float64Array(winLen);
   const validBeatSlices = [];
-
   for (let p = 0; p < peakIndices.length; p++) {
     const c = peakIndices[p];
     if (c - halfWin >= 0 && c + halfWin < N) {
-      const slice = sig.slice(c - halfWin, c + halfWin + 1);
-      validBeatSlices.push(slice);
-      for (let j = 0; j < winLen; j++) template[j] += slice[j];
+      const sl = sig.slice(c - halfWin, c + halfWin + 1);
+      validBeatSlices.push(sl);
+      for (let j = 0; j < winLen; j++) template[j] += sl[j];
     }
   }
+  if (validBeatSlices.length < 8) return { ok: false, reason: "Pulse beats mukammal nahi mileen. Try Again karein." };
 
-  if (validBeatSlices.length < 6) {
-    return { ok: false, reason: "Pulse beats mukammal nahi mileen. Try Again karein." };
-  }
   for (let j = 0; j < winLen; j++) template[j] /= validBeatSlices.length;
-
-  let corrSum = 0;
-  let tNorm = 0;
+  let corrSum = 0, tNorm = 0;
   for (let j = 0; j < winLen; j++) tNorm += template[j] * template[j];
   tNorm = Math.sqrt(tNorm) + 1e-8;
-
   validBeatSlices.forEach(sl => {
     let dot = 0, sNorm = 0;
     for (let j = 0; j < winLen; j++) { dot += sl[j] * template[j]; sNorm += sl[j] * sl[j]; }
     corrSum += dot / (tNorm * (Math.sqrt(sNorm) + 1e-8));
   });
-  const templateCorr = corrSum / validBeatSlices.length; // 0..1
+  const templateCorr = corrSum / validBeatSlices.length;
 
-  // Combine Template Correlation (60%) + Autocorrelation Periodicity SNR (30%) + Morphology Skewness (10%)
-  const skewBonus = skewness > -0.2 ? 1.0 : 0.4;
-  const sqi = Math.round(Math.max(0, Math.min(99, (templateCorr * 60 + Math.min(1, bestCorr / 0.85) * 30 + skewBonus * 10))));
+  const snrScore = Math.min(1.0, (spec.snrRatio - 2.0) / 5.0);
+  const skewBonus = skewness > -0.2 ? 1.0 : 0.3;
+  const sqi = Math.round(Math.max(0, Math.min(99, templateCorr * 55 + snrScore * 35 + skewBonus * 10)));
 
   if (sqi < 75) {
     return {
       ok: false,
-      reason: "Signal weak hai (SQI " + sqi + "% < 75% required). Ungli bohot halka rakhein, flash cover karein aur haath bilkul still rakh kar Try Again karein."
+      reason: "Signal Quality kam hai (SQI " + sqi + "% < 75%). Ungli lens aur flash par halki aur still rakh kar Try Again karein."
     };
   }
 
-  // 6) IBI Extraction + Rolling 5-7 Beat Median Outlier Rejection (>20% deviation dropped)
   const rawIBIs = [];
   for (let i = 1; i < peakIndices.length; i++) {
     const ibiMs = t250[peakIndices[i]] - t250[peakIndices[i - 1]];
@@ -1366,13 +1352,10 @@ function evaluateClinicalCardiacScan(samples) {
   for (let i = 0; i < rawIBIs.length; i++) {
     const win = rawIBIs.slice(Math.max(0, i - 3), Math.min(rawIBIs.length, i + 4)).sort((a, b) => a - b);
     const localMed = win[Math.floor(win.length / 2)];
-    if (Math.abs(rawIBIs[i] - localMed) <= localMed * 0.20) {
-      cleanNN.push(rawIBIs[i]);
-    }
+    if (Math.abs(rawIBIs[i] - localMed) <= localMed * 0.20) cleanNN.push(rawIBIs[i]);
   }
-
-  if (cleanNN.length < 8) {
-    return { ok: false, reason: "Movement artifact ki wajah se clean IBI intervals kam mile. Haath table par rakh kar Try Again karein." };
+  if (cleanNN.length < 10) {
+    return { ok: false, reason: "Movement ki wajah se IBI intervals unstable the. Try Again karein." };
   }
 
   const meanIBI = cleanNN.reduce((a, b) => a + b, 0) / cleanNN.length;
@@ -1391,12 +1374,8 @@ function evaluateClinicalCardiacScan(samples) {
   }
   const rmssd = diffCnt > 0 ? Math.sqrt(diffSqSum / diffCnt) : sdnn * 0.85;
 
-  // 7) Physiological Sanity Gate: HR > 150 BPM + RMSSD > 40 ms = Double-Counting Artifact!
   if (finalHr > 150 && rmssd > 40) {
-    return {
-      ok: false,
-      reason: "Double-counting pulse artifact detect hua (HR " + finalHr + " BPM aur RMSSD " + rmssd.toFixed(1) + " ms). Ungli halka rakh kar Try Again karein."
-    };
+    return { ok: false, reason: "Double-counting pulse artifact detect hua. Ungli halka rakh kar Try Again karein." };
   }
 
   const sortedAll = cleanNN.slice().sort((a, b) => a - b);
@@ -1404,7 +1383,6 @@ function evaluateClinicalCardiacScan(samples) {
   const mad = cleanNN.reduce((acc, v) => acc + Math.abs(v - medNN), 0) / cleanNN.length;
   const regPct = Math.max(65.0, Math.min(99.6, 100 - (mad / medNN) * 105));
 
-  // Take last 6 seconds of 250 Hz clean AC BVP (subsampled cleanly for chart preview)
   const previewSlice = [];
   const pStart = Math.max(0, N - Math.floor(fs250 * 6));
   for (let i = pStart; i < N; i += 6) previewSlice.push(sig[i]);
@@ -1412,13 +1390,9 @@ function evaluateClinicalCardiacScan(samples) {
   return {
     ok: true,
     metrics: {
-      hr: finalHr,
-      ibi: finalIbi,
-      rmssd: Number(rmssd.toFixed(1)),
-      sdnn: Number(sdnn.toFixed(1)),
-      reg: Number(regPct.toFixed(1)),
-      sqi: sqi,
-      cleanWavePreview: previewSlice
+      hr: finalHr, ibi: finalIbi,
+      rmssd: Number(rmssd.toFixed(1)), sdnn: Number(sdnn.toFixed(1)),
+      reg: Number(regPct.toFixed(1)), sqi: sqi, cleanWavePreview: previewSlice
     }
   };
 }
@@ -1426,69 +1400,117 @@ function evaluateClinicalCardiacScan(samples) {
 function drawBackOverlayGuide(locked) {
   const w = overlayCanvas.width, h = overlayCanvas.height;
   overlayCtx.clearRect(0, 0, w, h);
-  overlayCtx.strokeStyle = locked ? "#10b981" : "#f59e0b";
+  overlayCtx.strokeStyle = locked ? "#10b981" : "#ef4444";
   overlayCtx.lineWidth = 3;
   overlayCtx.beginPath();
   overlayCtx.arc(w / 2, h / 2, 54, 0, Math.PI * 2);
   overlayCtx.stroke();
-  overlayCtx.fillStyle = locked ? "rgba(16,185,129,0.88)" : "rgba(245,158,11,0.88)";
+  overlayCtx.fillStyle = locked ? "rgba(16,185,129,0.88)" : "rgba(239,68,68,0.88)";
   overlayCtx.font = "bold 12px sans-serif";
   overlayCtx.textAlign = "center";
-  overlayCtx.fillText(locked ? "RECORDING 30s PPG..." : "COVER LENS WITH FINGER", w / 2, h - 14);
+  overlayCtx.fillText(locked ? "FINGER LOCKED — RECORDING" : "NO FINGER — COVER LENS", w / 2, h - 14);
 }
 
 // ============================================================================
-// GROUP B: 30s FRONT SELFIE SENSOR + 2s ADAPTIVE EYE BASELINE + ZERO-PHASE RESP
+// GROUP B: STRICT STRUCTURAL HUMAN FACE GATE (REJECTS WALLS, CEILINGS, PHOTOS)
 // ============================================================================
 function processFrontFaceScanFrame(frame, nowMs) {
   const w = frame.width, h = frame.height, data = frame.data;
   const fx0 = Math.floor(w * 0.28), fx1 = Math.floor(w * 0.72);
   const fy0 = Math.floor(h * 0.16), fy1 = Math.floor(h * 0.78);
 
-  let skinPixels = 0, roiPixels = 0;
+  let leftSkin = 0, leftTotal = 0, rightSkin = 0, rightTotal = 0;
+  let outerSkin = 0, outerTotal = 0;
   let fR = 0, fG = 0, fB = 0;
   let fhLumaSum = 0, fhCnt = 0;
   let eyeLumaSum = 0, eyeCnt = 0;
+  let cheekLumaSum = 0, cheekCnt = 0;
   let chestMotionY = 0, chestWeight = 0;
 
-  for (let y = fy0; y < fy1; y += 2) {
-    const relY = (y - fy0) / (fy1 - fy0);
-    for (let x = fx0; x < fx1; x += 2) {
+  let motionDiffSum = 0, motionCnt = 0;
+  const curMiniLuma = [];
+
+  for (let y = 0; y < h; y += 2) {
+    for (let x = 0; x < w; x += 2) {
       const idx = (y * w + x) * 4;
       const r = data[idx], g = data[idx + 1], b = data[idx + 2];
       const luma = 0.299 * r + 0.587 * g + 0.114 * b;
       const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
       const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
-      roiPixels++;
-      const isSkin = luma > 20 && luma < 248 &&
-        ((cb >= 68 && cb <= 144 && cr >= 122 && cr <= 186) || (r > g * 1.04 && g > b * 0.88 && (r - b) > 10));
-      if (isSkin) skinPixels++;
+      // Tight human skin locus (rejects beige/white/grey walls & ceilings)
+      const isHumanSkin =
+        luma > 32 && luma < 242 &&
+        cb >= 78 && cb <= 126 &&
+        cr >= 133 && cr <= 174 &&
+        r > g && r > b;
 
-      if (relY >= 0.10 && relY <= 0.30) { fR += r; fG += g; fB += b; fhLumaSum += luma; fhCnt++; }
-      if (relY >= 0.33 && relY <= 0.49) { eyeLumaSum += luma; eyeCnt++; }
-      if (relY >= 0.52 && relY <= 0.74) { fR += r; fG += g; fB += b; fhCnt++; }
+      const inOval = (x >= fx0 && x <= fx1 && y >= fy0 && y <= fy1);
+      if (inOval) {
+        const relY = (y - fy0) / (fy1 - fy0);
+        const isLeft = x < (fx0 + fx1) / 2;
+        if (isLeft) { leftTotal++; if (isHumanSkin) leftSkin++; }
+        else { rightTotal++; if (isHumanSkin) rightSkin++; }
+
+        curMiniLuma.push(luma);
+        if (relY >= 0.08 && relY <= 0.28) { fR += r; fG += g; fB += b; fhLumaSum += luma; fhCnt++; }
+        if (relY >= 0.32 && relY <= 0.48) { eyeLumaSum += luma; eyeCnt++; }
+        if (relY >= 0.52 && relY <= 0.74) { fR += r; fG += g; fB += b; cheekLumaSum += luma; cheekCnt++; }
+      } else {
+        outerTotal++;
+        if (isHumanSkin) outerSkin++;
+      }
+
+      if (y >= Math.floor(h * 0.78) && y < Math.floor(h * 0.97) && x >= Math.floor(w * 0.22) && x <= Math.floor(w * 0.78)) {
+        chestMotionY += luma * (y / h);
+        chestWeight += luma + 1;
+      }
     }
   }
 
-  for (let y = Math.floor(h * 0.78); y < Math.floor(h * 0.97); y += 2) {
-    for (let x = Math.floor(w * 0.22); x < Math.floor(w * 0.78); x += 3) {
-      const idx = (y * w + x) * 4;
-      const lum = data[idx] * 0.3 + data[idx + 1] * 0.59 + data[idx + 2] * 0.11;
-      chestMotionY += lum * (y / h);
-      chestWeight += lum + 1;
+  // Frame-to-frame micro-motion check (static wall or still photo has near-zero change)
+  if (prevLumaFrame && prevLumaFrame.length === curMiniLuma.length) {
+    for (let i = 0; i < curMiniLuma.length; i++) {
+      motionDiffSum += Math.abs(curMiniLuma[i] - prevLumaFrame[i]);
+      motionCnt++;
     }
   }
+  prevLumaFrame = curMiniLuma;
+  const meanMotion = motionCnt > 0 ? (motionDiffSum / motionCnt) : 1.0;
+  if (meanMotion < 0.22) staticWallFrames++;
+  else staticWallFrames = Math.max(0, staticWallFrames - 2);
 
-  const skinRatio = skinPixels / Math.max(1, roiPixels);
-  const fhLuma = fhLumaSum / Math.max(1, fhCnt * 0.5);
+  const leftRatio = leftSkin / Math.max(1, leftTotal);
+  const rightRatio = rightSkin / Math.max(1, rightTotal);
+  const skinRatio = (leftSkin + rightSkin) / Math.max(1, leftTotal + rightTotal);
+  const outerRatio = outerSkin / Math.max(1, outerTotal);
+
+  const fhLuma = fhLumaSum / Math.max(1, fhCnt);
   const eyeLuma = eyeLumaSum / Math.max(1, eyeCnt);
+  const cheekLuma = cheekLumaSum / Math.max(1, cheekCnt);
+
+  // Structural Face Anatomy Gate:
+  // 1) Sufficient skin in center oval (>= 32%) & balanced Left/Right face symmetry
+  // 2) NOT an entire solid beige wall (center oval must have higher skin density than background OR distinct eye-brow darkness)
+  // 3) Forehead & cheeks MUST be brighter than eye/eyebrow strip (fhLuma - eyeLuma >= 5.5) -> a blank wall fails this!
+  const eyeDepthContrast = fhLuma - eyeLuma;
+  const cheekDepthContrast = cheekLuma - eyeLuma;
+  const hasEyeStructure = (eyeDepthContrast >= 5.0 || cheekDepthContrast >= 5.0);
+  const isSymmetricFace = Math.abs(leftRatio - rightRatio) < 0.26 && leftRatio >= 0.20 && rightRatio >= 0.20;
+  const notUniformWall = (skinRatio - outerRatio) >= 0.08 || (eyeDepthContrast >= 8.0 && skinRatio >= 0.36);
+
+  const faceDetectedNow =
+    skinRatio >= 0.32 &&
+    isSymmetricFace &&
+    hasEyeStructure &&
+    notUniformWall &&
+    staticWallFrames < 90;
 
   document.getElementById("rgbReadout").textContent =
-    "Face Skin: " + Math.round(skinRatio * 100) + "% | Luma: " + Math.round(eyeLuma);
+    "Skin:" + Math.round(skinRatio * 100) + "% EyeDiff:" + eyeDepthContrast.toFixed(1);
 
-  if (skinRatio >= 0.25 && eyeLuma > 16) {
-    presenceHoldFrames = 9;
+  if (faceDetectedNow) {
+    presenceHoldFrames = 6;
     if (!firstContactDone) { firstContactDone = true; contactStartTimeMs = nowMs; }
     lostContactSinceMs = 0;
   } else if (presenceHoldFrames > 0) {
@@ -1499,45 +1521,42 @@ function processFrontFaceScanFrame(frame, nowMs) {
   drawFrontOverlayGuide(gatePassed);
 
   if (!gatePassed) {
-    document.getElementById("gateReadout").textContent = "Gate: ALIGN FACE";
+    document.getElementById("gateReadout").textContent = "Gate: NO FACE";
     if (!firstContactDone) {
       const waitElapsed = (nowMs - scanStartTimeMs) / 1000;
-      const rem = Math.max(0, Math.ceil(10 - waitElapsed));
-      setCoach("🙂 Chehra roshni mein Front Camera oval ke andar rakhein (" + rem + "s baqi)...", "wait");
-      if (waitElapsed >= 10.0) {
-        handleScanFailure("front", "Front Camera mein saaf chehra detect nahi hua. Roshni mein Try Again dabayein.");
+      const rem = Math.max(0, Math.ceil(12 - waitElapsed));
+      setCoach("🙂 Chehra oval ke andar roshni mein rakhein (khaali deewar/chhat par scan nahi hoga — " + rem + "s)...", "wait");
+      if (waitElapsed >= 12.0) {
+        handleScanFailure("front", "Front Camera ke samne asli insani chehra aur aankhein detect nahi huin (khaali deewar reject ki gayi). Chehra samne rakh kar Try Again karein.");
       }
       return;
     } else {
       if (lostContactSinceMs === 0) lostContactSinceMs = nowMs;
-      setCoach("⚠️ Chehra oval se bahar gaya! Fauran samne layein...", "wait");
-      if ((nowMs - lostContactSinceMs) / 1000 >= 2.5) {
-        handleScanFailure("front", "30s scan poora hone se pehle chehra hat gaya. Try Again dabayein.");
+      setCoach("⚠️ Chehra oval se hat gaya! Fauran samne layein...", "wait");
+      if ((nowMs - lostContactSinceMs) / 1000 >= 2.0) {
+        handleScanFailure("front", "30s scan mukammal hone se pehle chehra camera ke samne se hat gaya. Try Again karein.");
       }
       return;
     }
   }
 
-  document.getElementById("gateReadout").textContent = "Gate: RECORDING FACE";
-  const patchCnt = Math.max(1, fhCnt);
+  document.getElementById("gateReadout").textContent = "Gate: FACE LOCKED";
+  const patchCnt = Math.max(1, fhCnt + cheekCnt);
   const mr = fR / patchCnt, mg = fG / patchCnt, mb = fB / patchCnt;
   const respCentroid = (chestMotionY / Math.max(1, chestWeight)) * 1000 + mg * 0.18;
 
-  // Adaptive 2-Second Open-Eye Baseline Calibration -> Synchronized Blink & PERCLOS State!
   const eyeContrast = Math.abs(fhLuma - eyeLuma) / Math.max(15, fhLuma);
   const elapsedContactSec = (nowMs - contactStartTimeMs) / 1000;
 
   if (elapsedContactSec <= 2.0) {
     eyeCalibSamples.push(eyeContrast);
     const sorted = eyeCalibSamples.slice().sort((a, b) => a - b);
-    // Use upper 70th percentile of first 2 seconds as true open-eye baseline
     eyeOpenBaseline = sorted[Math.floor(sorted.length * 0.70)] || eyeContrast;
   } else {
     eyeTotalFrames++;
     const isClosedNow = eyeContrast < eyeOpenBaseline * 0.70;
     if (isClosedNow) {
       consecutiveClosed++;
-      // Require >= 2 consecutive frames so camera noise never creates fake closure
       if (consecutiveClosed >= 2) {
         eyeClosedFrames++;
         if (!inBlinkState) { inBlinkState = true; blinkStartMs = nowMs; }
@@ -1554,7 +1573,6 @@ function processFrontFaceScanFrame(frame, nowMs) {
 
   faceSamples.push({ t: nowMs, r: mr, g: mg, b: mb, respRaw: respCentroid });
 
-  // Live filtered respiration preview (0.15 - 0.40 Hz)
   if (faceSamples.length >= 45 && faceSamples.length % 3 === 0) {
     const tail = faceSamples.slice(-240);
     const tailDt = (tail[tail.length - 1].t - tail[0].t) / 1000;
@@ -1571,7 +1589,7 @@ function processFrontFaceScanFrame(frame, nowMs) {
   setCoach(
     elapsedContactSec <= 2.0
       ? "👁️ Eye Baseline Calibrating (2s) — Aankhein khol kar seedha dekhein..."
-      : "⏳ Recording 30s Respiration & Ocular (" + pct + "% • " + remSec + "s baqi) — Normal saans lein...",
+      : "⏳ Recording 30s Real Face & Breathing (" + pct + "% • " + remSec + "s baqi)...",
     "good"
   );
 
@@ -1584,7 +1602,7 @@ function processFrontFaceScanFrame(frame, nowMs) {
 
 function evaluateClinicalFacialScan(samples) {
   if (!samples || samples.length < 180) {
-    return { ok: false, reason: "Chehre ka 30s record poora nahi hua. Roshni mein Try Again karein." };
+    return { ok: false, reason: "Chehre ka 30s record poora nahi hua. Try Again karein." };
   }
 
   const startT = samples[0].t + 2000;
@@ -1593,16 +1611,19 @@ function evaluateClinicalFacialScan(samples) {
   const durSec = (trimmed[N - 1].t - trimmed[0].t) / 1000;
   const fs = (N - 1) / durSec;
 
-  // 1) Zero-Phase Butterworth Respiration Filter (0.15 Hz – 0.40 Hz => 9 – 24 BrPM)
   const respFilt = butterworthBandpassZeroPhase(trimmed.map(s => s.respRaw), fs, 0.15, 0.40);
   let rSq = 0;
   for (let i = 0; i < N; i++) rSq += respFilt[i] * respFilt[i];
-  const rStd = Math.sqrt(rSq / N);
-  if (rStd < 0.002) {
-    return { ok: false, reason: "Roshni kam hone se breathing signal lock nahi hua. Try Again karein." };
+  if (Math.sqrt(rSq / N) < 0.002) {
+    return { ok: false, reason: "Breathing signal bohot kamzor tha. Roshni mein Try Again karein." };
   }
 
-  // Autocorrelation on 0.15-0.40 Hz (lag 2.5s to 6.6s)
+  // Spectral SNR check on Respiration band (rejects flat camera noise!)
+  const respSpec = computeSpectralPeakSNR(respFilt, fs, 0.15, 0.40);
+  if (respSpec.snrRatio < 2.6) {
+    return { ok: false, reason: "Saaf breathing frequency lock nahi hui (SNR " + respSpec.snrRatio.toFixed(1) + "). Phone steady rakh kar Try Again karein." };
+  }
+
   const minLag = Math.max(10, Math.floor(fs * 2.5));
   const maxLag = Math.min(Math.floor(N * 0.55), Math.ceil(fs * 6.6));
   let bestLag = -1, bestCorr = -1;
@@ -1612,38 +1633,22 @@ function evaluateClinicalFacialScan(samples) {
       num += respFilt[i] * respFilt[i + lag]; d1 += respFilt[i] * respFilt[i]; d2 += respFilt[i + lag] * respFilt[i + lag];
     }
     const c = num / (Math.sqrt(d1 * d2) + 1e-8);
-    if (c > bestCorr) { bestC = c; bestCorr = c; bestLag = lag; }
+    if (c > bestCorr) { bestCorr = c; bestLag = lag; }
   }
 
-  if (bestLag < 0 || bestCorr < 0.25) {
-    return { ok: false, reason: "Breathing rhythm saaf nahi mili (SQI kam). Phone steady rakh kar Try Again karein." };
+  if (bestLag < 0 || bestCorr < 0.30) {
+    return { ok: false, reason: "Breathing rhythm saaf nahi mili. Try Again karein." };
   }
 
   const brpm = Math.max(9.0, Math.min(24.0, 60.0 / (bestLag / fs)));
-
-  // 2) Exact synchronized Eye Alertness (0 blinks & 0 closed frames => 0.0% PERCLOS!)
   let finalPerclos = 0.0;
   if (eyeClosedFrames > 0 && eyeTotalFrames > 0) {
     finalPerclos = Number(Math.min(65.0, (eyeClosedFrames / eyeTotalFrames) * 100).toFixed(1));
   }
 
-  // 3) Facial POS rPPG SQI check
-  const posRaw = new Float64Array(N);
-  const wPos = Math.max(12, Math.round(fs * 1.2));
-  for (let i = 0; i < N; i++) {
-    const s0 = Math.max(0, i - wPos);
-    let sr = 0, sg = 0, sb = 0, cnt = 0;
-    for (let j = s0; j <= i; j++) { sr += trimmed[j].r; sg += trimmed[j].g; sb += trimmed[j].b; cnt++; }
-    const rn = trimmed[i].r / (sr / cnt + 1e-4);
-    const gn = trimmed[i].g / (sg / cnt + 1e-4);
-    const bn = trimmed[i].b / (sb / cnt + 1e-4);
-    posRaw[i] = (gn - bn) + 0.8 * (gn + bn - 2 * rn);
-  }
-  const posFilt = butterworthBandpassZeroPhase(posRaw, fs, 0.7, 3.0);
-  const sqi = Math.round(Math.max(55, Math.min(96, 52 + bestCorr * 45)));
-
+  const sqi = Math.round(Math.max(55, Math.min(97, 50 + bestCorr * 32 + Math.min(1, respSpec.snrRatio / 6.0) * 15)));
   if (sqi < 75) {
-    return { ok: false, reason: "Facial Signal Quality kam hai (SQI " + sqi + "% < 75%). Chehre par samne se roshni rakhein aur Try Again karein." };
+    return { ok: false, reason: "Facial Signal Quality kam hai (SQI " + sqi + "% < 75%). Try Again karein." };
   }
 
   let stressVal;
@@ -1661,33 +1666,26 @@ function evaluateClinicalFacialScan(samples) {
 
   return {
     ok: true,
-    metrics: {
-      resp: Number(brpm.toFixed(1)),
-      perclos: finalPerclos,
-      blinks: blinkCount,
-      stress: stressVal,
-      sqi: sqi,
-      cleanRespPreview: previewResp
-    }
+    metrics: { resp: Number(brpm.toFixed(1)), perclos: finalPerclos, blinks: blinkCount, stress: stressVal, sqi: sqi, cleanRespPreview: previewResp }
   };
 }
 
 function drawFrontOverlayGuide(locked) {
   const w = overlayCanvas.width, h = overlayCanvas.height;
   overlayCtx.clearRect(0, 0, w, h);
-  overlayCtx.strokeStyle = locked ? "#10b981" : "#38bdf8";
+  overlayCtx.strokeStyle = locked ? "#10b981" : "#ef4444";
   overlayCtx.lineWidth = 2.5;
   overlayCtx.beginPath();
   overlayCtx.ellipse(w / 2, h * 0.47, 56, 74, 0, 0, Math.PI * 2);
   overlayCtx.stroke();
-  overlayCtx.fillStyle = locked ? "rgba(16,185,129,0.88)" : "rgba(56,189,248,0.88)";
+  overlayCtx.fillStyle = locked ? "rgba(16,185,129,0.88)" : "rgba(239,68,68,0.88)";
   overlayCtx.font = "bold 11px sans-serif";
   overlayCtx.textAlign = "center";
-  overlayCtx.fillText(locked ? "RECORDING 30s FACE..." : "ALIGN FACE IN OVAL", w / 2, h - 10);
+  overlayCtx.fillText(locked ? "FACE LOCKED — RECORDING" : "NO FACE DETECTED", w / 2, h - 10);
 }
 
 // ============================================================================
-// UI CARD RENDERER & CLINICAL REFERENCE CLASSIFIER
+// UI CARD RENDERER & REPORT EXPORT
 // ============================================================================
 function classifyMetric(key, val) {
   if (val === null || val === undefined) return "IDLE";
@@ -1725,17 +1723,10 @@ function renderAllMetricCards() {
   setCardUI("eye", results.perclos !== null ? results.perclos.toFixed(1) : "--", classifyMetric("perclos", results.perclos));
   setCardUI("stress", results.stress !== null ? results.stress : "--", classifyMetric("stress", results.stress));
 
-  if (results.perclos !== null) {
-    document.getElementById("sub-eye").textContent = "Blinks: " + results.blinks + " | Ref <18%";
-  }
-  if (results.sqi !== null) {
-    document.getElementById("sub-sqi").textContent = "Verified SQI: " + results.sqi + "%";
-  }
+  if (results.perclos !== null) document.getElementById("sub-eye").textContent = "Blinks: " + results.blinks + " | Ref <18%";
+  if (results.sqi !== null) document.getElementById("sub-sqi").textContent = "Verified SQI: " + results.sqi + "%";
 }
 
-// ============================================================================
-// LAB REPORT + SHA-256 + .PNG IMAGE EXPORT
-// ============================================================================
 async function computeSha256Hex(str) {
   if (window.crypto && window.crypto.subtle) {
     const buf = new TextEncoder().encode(str);
@@ -1756,7 +1747,7 @@ function getReportRows() {
     ["5. Cardiac Rhythm Regularity", results.reg !== null ? results.reg + " %" : "Not Measured", "88.0% – 100%", classifyMetric("reg", results.reg), "IBI Median Filter"],
     ["6. Respiration / Breathing Rate", results.resp !== null ? results.resp + " BrPM" : "Not Measured", "12.0 – 20.0 BrPM", classifyMetric("resp", results.resp), "0.15–0.40Hz Filter"],
     ["7. Eye Alertness (PERCLOS / Blinks)", results.perclos !== null ? results.perclos.toFixed(1) + " % (" + results.blinks + " blinks)" : "Not Measured", "< 18.0% Awake", classifyMetric("perclos", results.perclos), "Adaptive 2s Baseline"],
-    ["8. Autonomic Stress Index & SQI", results.stress !== null ? results.stress + " / 100 (SQI " + (results.sqi || "--") + "%)" : "Not Measured", "15 – 50 Calm", classifyMetric("stress", results.stress), "Template Correlation"]
+    ["8. Autonomic Stress Index & SQI", results.stress !== null ? results.stress + " / 100 (SQI " + (results.sqi || "--") + "%)" : "Not Measured", "15 – 50 Calm", classifyMetric("stress", results.stress), "Spectral SNR >= 3.0"]
   ];
 }
 
@@ -1774,42 +1765,22 @@ async function openLabReport() {
   let trs = "";
   rows.forEach(r => {
     const col = r[3] === "NORMAL" ? "#059669" : (r[3] === "IDLE" ? "#64748b" : "#d97706");
-    trs += `<tr>
-      <td><strong>${r[0]}</strong></td>
-      <td style="font-weight:800;">${r[1]}</td>
-      <td>${r[2]}</td>
-      <td><span style="color:${col};font-weight:800;">${r[3]}</span></td>
-      <td style="color:#475569;font-size:11px;">${r[4]}</td>
-    </tr>`;
+    trs += `<tr><td><strong>${r[0]}</strong></td><td style="font-weight:800;">${r[1]}</td><td>${r[2]}</td><td><span style="color:${col};font-weight:800;">${r[3]}</span></td><td style="color:#475569;font-size:11px;">${r[4]}</td></tr>`;
   });
 
   document.getElementById("labSheetContent").innerHTML = `
     <div class="lab-hdr">
-      <div>
-        <div class="lab-brand">PULVIXO BIOMETRIC SCREENING REPORT</div>
-        <div style="font-size:12px;color:#475569;font-weight:600;">${ptCenter} • pulvixo.com • 250Hz Cubic-Spline & Butterworth DSP</div>
-      </div>
-      <div style="text-align:right;font-size:11.5px;color:#334155;">
-        <div><strong>Date:</strong> ${ts}</div>
-        <div><strong>Report ID:</strong> PVX-${results.sha256.slice(0, 8)}</div>
-      </div>
+      <div><div class="lab-brand">PULVIXO BIOMETRIC SCREENING REPORT</div><div style="font-size:12px;color:#475569;font-weight:600;">${ptCenter} • pulvixo.com • Strict Real-Sensor DSP</div></div>
+      <div style="text-align:right;font-size:11.5px;color:#334155;"><div><strong>Date:</strong> ${ts}</div><div><strong>Report ID:</strong> PVX-${results.sha256.slice(0, 8)}</div></div>
     </div>
     <div class="lab-meta">
-      <div><strong>Client Name:</strong> ${ptName}</div>
-      <div><strong>Age / Gender:</strong> ${ptAge} Yrs / ${ptGender}</div>
-      <div><strong>Signal Gate:</strong> SQI ≥ 75% Template Verified</div>
-      <div><strong>SHA-256 Hash:</strong> ${results.sha256.slice(0, 16)}...</div>
+      <div><strong>Client Name:</strong> ${ptName}</div><div><strong>Age / Gender:</strong> ${ptAge} Yrs / ${ptGender}</div>
+      <div><strong>Signal Gate:</strong> SQI ≥ 75% & SNR ≥ 3.0</div><div><strong>SHA-256 Hash:</strong> ${results.sha256.slice(0, 16)}...</div>
     </div>
-    <table class="lab-tbl">
-      <thead>
-        <tr><th>Biometric Parameter</th><th>Measured Result</th><th>Normal Reference</th><th>Status</th><th>DSP Method</th></tr>
-      </thead>
-      <tbody>${trs}</tbody>
-    </table>
+    <table class="lab-tbl"><thead><tr><th>Biometric Parameter</th><th>Measured Result</th><th>Normal Reference</th><th>Status</th><th>DSP Method</th></tr></thead><tbody>${trs}</tbody></table>
     <div style="font-size:11.5px;color:#334155;background:#f8fafc;border:1px solid #cbd5e1;padding:10px;border-radius:7px;">
-      <strong>Screening Remarks:</strong> Captured over 30s continuous windows using zero-phase Butterworth bandpass filtering, 250Hz cubic-spline upsampling, and beat-template SQI gating. For wellness screening reference; correlate abnormal readings with clinical-grade ECG/oximetry.
-    </div>
-  `;
+      <strong>Screening Remarks:</strong> Captured over 30s continuous windows with strict finger/face structural presence gates, zero-phase Butterworth bandpass, 250Hz cubic-spline upsampling, and spectral SNR gating.
+    </div>`;
 
   document.getElementById("pngFallbackBox").style.display = "none";
   document.getElementById("reportModal").classList.add("open");
@@ -1913,8 +1884,8 @@ function renderHDReportCanvas() {
   g.fillStyle = "#f1f5f9"; g.fillRect(55, y, c.width - 110, 115);
   g.fillStyle = "#1e293b"; g.font = "bold 19px sans-serif"; g.fillText("Clinical Screening Note:", 78, y + 36);
   g.font = "500 18px sans-serif"; g.fillStyle = "#475569";
-  g.fillText("Zero-phase Butterworth bandpass + 250Hz cubic-spline interpolation + beat-template SQI >= 75%.", 78, y + 68);
-  g.fillText("Intended for physiological wellness screening. Verify abnormal readings with clinical-grade ECG/oximetry.", 78, y + 96);
+  g.fillText("Strict structural finger/face gate + zero-phase Butterworth + 250Hz spline + SNR >= 3.0.", 78, y + 68);
+  g.fillText("Intended for physiological wellness screening. Verify abnormal readings with clinical ECG/oximetry.", 78, y + 96);
 
   return c;
 }
